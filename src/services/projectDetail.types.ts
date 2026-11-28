@@ -56,6 +56,8 @@ export interface ProjectDetailMember {
   indefinite: boolean
   daysToAssignmentEnd: number | null
   version: number
+  equipmentProvider: string | null
+  clientContactEmail: string | null
 }
 
 export interface ProjectDetailMembersResponse {
