@@ -57,6 +57,8 @@ const member = {
   indefinite: false,
   daysToAssignmentEnd: -6,
   version: 2,
+  equipmentProvider: 'Cliente',
+  clientContactEmail: 'contacto@caja.com',
 }
 const assignedMember = {
   ...member,
@@ -71,6 +73,8 @@ const assignedMember = {
   assignmentStart: '2026-09-01',
   assignmentEnd: '2026-12-31',
   daysToAssignmentEnd: 35,
+  equipmentProvider: null,
+  clientContactEmail: null,
 }
 
 function renderProjectDetail() {
@@ -130,7 +134,20 @@ describe('ProjectDetailPage', () => {
     expect(within(row).getByText('Pendiente de confirmación')).toHaveClass(
       'project-detail__chip--situation-pendiente_confirmacion',
     )
-    expect(within(row).getAllByText('—')).toHaveLength(3)
+    expect(within(row).getByText('Cliente')).toBeInTheDocument()
+    expect(within(row).getByText('contacto@caja.com')).toHaveAttribute('title', 'contacto@caja.com')
+    expect(within(row).getAllByText('—')).toHaveLength(1)
+  })
+
+  it('shows a dash when a member has no equipment provider or client contact', async () => {
+    mockedProjectDetailApi.getProject.mockResolvedValue({ ...project, teamSize: 2 })
+    mockedProjectDetailApi.getMembers.mockResolvedValue({ items: [member, assignedMember], total: 2 })
+
+    renderProjectDetail()
+
+    const table = await screen.findByRole('table', { name: 'Equipo del proyecto' })
+    const rowWithoutEquipmentOrContact = within(table).getByRole('row', { name: /Ana Ríos/ })
+    expect(within(rowWithoutEquipmentOrContact).getAllByText('—')).toHaveLength(2)
   })
 
   it('exports loaded team fields to an Excel spreadsheet from the frontend', async () => {
@@ -159,6 +176,8 @@ describe('ProjectDetailPage', () => {
         'Fin de asignación': '2026-11-20',
         Indefinida: 'No',
         'Días al fin de asignación': -6,
+        Equipo: 'Cliente',
+        'Contacto por cliente': 'contacto@caja.com',
       },
       {
         Cliente: 'CAJA DE AHORROS',
@@ -174,6 +193,8 @@ describe('ProjectDetailPage', () => {
         'Fin de asignación': '2026-12-31',
         Indefinida: 'No',
         'Días al fin de asignación': 35,
+        Equipo: '',
+        'Contacto por cliente': '',
       },
     ], 'Equipo_proyecto_8_2026-11-26.xlsx', 'Equipo')
   })
