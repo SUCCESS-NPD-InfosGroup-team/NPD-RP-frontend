@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
-import { AlertIcon, PlusIcon, XIcon } from '../../components/icons'
+import { AlertIcon, CheckIcon, PlusIcon, XIcon } from '../../components/icons'
 import { Button } from '../../components/ui/Button'
 import { Chip, type ChipTone } from '../../components/ui/Chip'
 import { Paginador } from '../../components/ui/Paginador'
 import { roleName, UsersApiError, usersApi } from '../../services/users'
+import { EditUserModal } from './EditUserModal'
 import type {
   CreateUserField,
   Page,
@@ -18,6 +19,7 @@ import './UsuariosPage.css'
 const PAGE_SIZE = 25
 const FULL_NAME_MAX = 150
 const EMAIL_MAX = 254
+const SELF_ROLE_CHANGE_NOTICE = 'npd.user-role-change-notice'
 
 const STATE_LABELS: Record<UserState, { label: string; tone: ChipTone }> = {
   PENDING: { label: 'Pendiente', tone: 'warn' },
@@ -32,6 +34,11 @@ const lastAccessFormat = new Intl.DateTimeFormat('es', {
   hour: '2-digit',
   minute: '2-digit',
 })
+const createdDateFormat = new Intl.DateTimeFormat('es', {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+})
 
 /** Último acceso en la hora local del navegador; null → "Nunca" */
 // eslint-disable-next-line react-refresh/only-export-components
@@ -39,6 +46,12 @@ export function formatLastAccess(value: string | null): string {
   if (!value) return 'Nunca'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '—' : lastAccessFormat.format(date)
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function formatCreatedAt(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '—' : createdDateFormat.format(date)
 }
 
 function NoAccess() {
@@ -69,9 +82,13 @@ function UsersAdministration() {
   const [roles, setRoles] = useState<Role[]>([])
   const [rolesError, setRolesError] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [editingUser, setEditingUser] = useState<User | null>(null)
+  const [notice, setNotice] = useState(() => takeSelfRoleChangeNotice())
+  const [roleNotice, setRoleNotice] = useState<{ fullName: string; role: string; employeeId: number; collaborators: number } | null>(null)
   const createUserButtonRef = useRef<HTMLButtonElement>(null)
   const restoreFocusRef = useRef(false)
+  const editButtonRefs = useRef(new Map<number, HTMLButtonElement>())
+  const restoreEditFocusId = useRef<number | null>(null)
 
   useEffect(() => {
     if (!drawerOpen && restoreFocusRef.current) {
@@ -79,6 +96,12 @@ function UsersAdministration() {
       restoreFocusRef.current = false
     }
   }, [drawerOpen])
+
+  useEffect(() => {
+    if (editingUser || restoreEditFocusId.current === null) return
+    editButtonRefs.current.get(restoreEditFocusId.current)?.focus()
+    restoreEditFocusId.current = null
+  }, [editingUser])
 
   useEffect(() => {
     let cancelled = false
@@ -122,7 +145,27 @@ function UsersAdministration() {
   const total = data?.page.totalElements ?? 0
   const totalPages = Math.max(1, data?.page.totalPages ?? 1)
 
-  let userListContent = <UsersTable users={data?.items ?? []} total={total} roles={roles} currentUserEmail={currentUser.email} />
+  let userListContent = (
+    <UsersTable
+      users={data?.items ?? []}
+      total={total}
+      page={page}
+      totalPages={totalPages}
+      roles={roles}
+      currentUserEmail={currentUser.email}
+      onPageChange={(nextPage) => setPage(nextPage)}
+      onEdit={(item) => {
+        setNotice('')
+        setRoleNotice(null)
+        restoreEditFocusId.current = item.id
+        setEditingUser(item)
+      }}
+      registerEditButton={(id, element) => {
+        if (element) editButtonRefs.current.set(id, element)
+        else editButtonRefs.current.delete(id)
+      }}
+    />
+  )
   if (loading && !data) {
     userListContent = <div className="users-page__empty">Cargando usuarios…</div>
   } else if (loadError && !loading) {
@@ -144,6 +187,17 @@ function UsersAdministration() {
         <Button ref={createUserButtonRef} icon={<PlusIcon />} onClick={() => { setNotice(''); setDrawerOpen(true) }}>Crear usuario</Button>
       </header>
       {notice && <output className="users-page__banner">{notice}</output>}
+      {roleNotice && (
+        <output className="users-page__role-notice" role="status">
+          <CheckIcon />
+          <span>
+            {roleNotice.fullName} ahora es {roleNotice.role}.
+            {roleNotice.collaborators > 0 && (
+              <> Reasigna sus {roleNotice.collaborators} {roleNotice.collaborators === 1 ? 'colaborador' : 'colaboradores'} a otro líder. <a href="/recursos" title={`Registro de empleado ${roleNotice.employeeId}`}>Ver sus colaboradores</a></>
+            )}
+          </span>
+        </output>
+      )}
       <div className="users-page__tabs" role="tablist" aria-label="Secciones de usuarios">
         <button className="users-page__tab users-page__tab--active" type="button" role="tab" aria-selected="true">Usuarios {total}</button>
         <button className="users-page__tab" type="button" role="tab" aria-selected="false" disabled>Matriz de permisos</button>
@@ -151,14 +205,6 @@ function UsersAdministration() {
       <div className="users-page__workspace">
         <div className="users-page__list">
           {userListContent}
-          {!loadError && data && total > 0 && (
-            <Paginador
-              range={`${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, total)} de ${total}`}
-              page={page + 1}
-              totalPages={totalPages}
-              onPageChange={(nextPage) => setPage(nextPage - 1)}
-            />
-          )}
         </div>
         {drawerOpen && (
           <CreateUserDrawer
@@ -175,6 +221,48 @@ function UsersAdministration() {
           />
         )}
       </div>
+      {editingUser && (
+        <EditUserModal
+          user={editingUser}
+          roles={roles}
+          onClose={() => setEditingUser(null)}
+          onUpdated={(updated, previous) => {
+            setEditingUser(null)
+            const roleChanged = updated.role !== previous.role
+            const changed = updated.version !== previous.version
+              || updated.fullName !== previous.fullName
+              || roleChanged
+            if (!changed) return
+
+            if (roleChanged) {
+              const isCurrentUser = Boolean(currentUser.email)
+                && currentUser.email?.toLowerCase() === previous.email.toLowerCase()
+              if (isCurrentUser) {
+                sessionStorage.setItem(
+                  SELF_ROLE_CHANGE_NOTICE,
+                  `Tu rol cambió a ${roleName(roles, updated.role)}. Tu sesión se cerró por seguridad; inicia sesión nuevamente para continuar.`,
+                )
+              } else if (previous.role === 'npd-leader' && updated.role !== 'npd-leader') {
+                const employee = updated.employee ?? previous.employee
+                if (employee) {
+                  setRoleNotice({
+                    fullName: updated.fullName,
+                    role: roleName(roles, updated.role),
+                    employeeId: employee.id,
+                    collaborators: employee.collaborators,
+                  })
+                }
+              } else {
+                setNotice(`Rol cambiado: ${updated.fullName} ahora es ${roleName(roles, updated.role)}.`)
+              }
+            } else {
+              setNotice(`Se guardaron los cambios de ${updated.fullName}.`)
+            }
+            setPage(0)
+            setReloadKey((key) => key + 1)
+          }}
+        />
+      )}
     </section>
   )
 }
@@ -182,20 +270,93 @@ function UsersAdministration() {
 interface UsersTableProps {
   users: User[]
   total: number
+  page: number
+  totalPages: number
   roles: readonly Role[]
   currentUserEmail?: string
+  onPageChange: (page: number) => void
+  onEdit: (user: User) => void
+  registerEditButton: (id: number, element: HTMLButtonElement | null) => void
 }
 
-function UsersTable({ users, total, roles, currentUserEmail }: Readonly<UsersTableProps>) {
+function UsersTable({
+  users,
+  total,
+  page,
+  totalPages,
+  roles,
+  currentUserEmail,
+  onPageChange,
+  onEdit,
+  registerEditButton,
+}: Readonly<UsersTableProps>) {
+  const [query, setQuery] = useState('')
+  const [roleFilter, setRoleFilter] = useState('')
+  const [stateFilter, setStateFilter] = useState('')
   const ownEmail = currentUserEmail?.toLowerCase()
+  const normalizedQuery = query.trim().toLocaleLowerCase()
+  const visibleUsers = users.filter((item) => {
+    const matchesQuery = !normalizedQuery
+      || item.fullName.toLocaleLowerCase().includes(normalizedQuery)
+      || item.email.toLocaleLowerCase().includes(normalizedQuery)
+    return matchesQuery
+      && (!roleFilter || item.role === roleFilter)
+      && (!stateFilter || item.state === stateFilter)
+  })
+  const activeCount = visibleUsers.filter((item) => item.state === 'ACTIVE').length
+  const pendingCount = visibleUsers.filter((item) => item.state === 'PENDING').length
+  const disabledCount = visibleUsers.filter((item) => item.state === 'DISABLED').length
   return (
     <div className="users-page__table-wrap">
-      <div className="users-page__summary">{total} {total === 1 ? 'usuario' : 'usuarios'}</div>
-      {users.length === 0
+      <div className="users-page__filters">
+        <label className="users-page__filter users-page__filter--search">
+          Buscar
+          <span className="users-page__search-control">
+            <input
+              type="search"
+              placeholder="Nombre o correo"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </span>
+        </label>
+        <label className="users-page__filter">
+          Rol
+          <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}>
+            <option value="">Todos</option>
+            {roles.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
+          </select>
+        </label>
+        <label className="users-page__filter">
+          Estado
+          <select value={stateFilter} onChange={(event) => setStateFilter(event.target.value)}>
+            <option value="">Todos</option>
+            {Object.entries(STATE_LABELS).map(([code, state]) => <option key={code} value={code}>{state.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="users-page__summary-row">
+        <div className="users-page__summary">
+          <span>{visibleUsers.length} {visibleUsers.length === 1 ? 'usuario' : 'usuarios'}</span>
+          {activeCount > 0 && <span> · {activeCount} {activeCount === 1 ? 'activo' : 'activos'}</span>}
+          {pendingCount > 0 && <span> · {pendingCount} {pendingCount === 1 ? 'pendiente' : 'pendientes'}</span>}
+          {disabledCount > 0 && <span> · {disabledCount} {disabledCount === 1 ? 'desactivado' : 'desactivados'}</span>}
+        </div>
+        {total > 0 && (
+          <Paginador
+            className="users-page__inline-paginator"
+            range={`${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, total)} de ${total}`}
+            page={page + 1}
+            totalPages={totalPages}
+            onPageChange={(nextPage) => onPageChange(nextPage - 1)}
+          />
+        )}
+      </div>
+      {visibleUsers.length === 0
         ? <div className="users-page__empty">No hay usuarios para mostrar.</div>
         : <table className="users-table">
-          <thead><tr><th>USUARIO</th><th>ROL</th><th>ESTADO</th><th>ÚLTIMO ACCESO</th></tr></thead>
-          <tbody>{users.map((item) => {
+          <thead><tr><th>USUARIO</th><th>ROL</th><th>ESTADO</th><th>ÚLTIMO ACCESO</th><th>CREADO</th><th>ACCIONES</th></tr></thead>
+          <tbody>{visibleUsers.map((item) => {
             const state = STATE_LABELS[item.state] ?? { label: item.state, tone: 'neutral' }
             return (
               <tr className={item.state === 'DISABLED' ? 'users-table__row--disabled' : ''} key={item.id}>
@@ -203,6 +364,8 @@ function UsersTable({ users, total, roles, currentUserEmail }: Readonly<UsersTab
                 <td><Chip tone={item.role === 'operations-administrator' ? 'orange' : 'neutral'}>{roleName(roles, item.role)}</Chip></td>
                 <td><Chip tone={state.tone}>{state.label}</Chip></td>
                 <td>{formatLastAccess(item.lastAccessAt)}</td>
+                <td>{formatCreatedAt(item.createdAt)}</td>
+                <td><button className="users-table__edit" type="button" ref={(element) => registerEditButton(item.id, element)} onClick={() => onEdit(item)} aria-label={`Editar ${item.fullName}`}>Editar</button></td>
               </tr>
             )
           })}</tbody>
@@ -366,4 +529,10 @@ function isValidEmail(email: string): boolean {
 
 function getInitials(name: string): string {
   return name.split(' ').filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
+}
+
+function takeSelfRoleChangeNotice(): string {
+  const message = sessionStorage.getItem(SELF_ROLE_CHANGE_NOTICE) ?? ''
+  if (message) sessionStorage.removeItem(SELF_ROLE_CHANGE_NOTICE)
+  return message
 }

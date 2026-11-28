@@ -8,6 +8,45 @@
 .users-page__tab--active { border-bottom-color: var(--brand-orange); color: var(--text-primary); }
 .users-page__table-wrap { background: var(--surface-card); border: var(--border-width) solid var(--border-default); overflow-x: auto; }
 .users-page__summary { padding: 10px; color: var(--text-secondary); font-size: var(--fs-tag); }
+.users-page__filters {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) 170px 170px;
+  gap: 10px;
+  padding: 12px 10px 10px;
+  border-bottom: var(--border-width) solid var(--border-default);
+}
+.users-page__filter {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.users-page__filter input,
+.users-page__filter select {
+  width: 100%;
+  height: 36px;
+  min-width: 0;
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font: 400 13px / 1.2 var(--font-body);
+}
+.users-page__filter input { padding: 0 10px; }
+.users-page__filter select { padding: 0 32px 0 10px; }
+.users-page__search-control { display: block; }
+.users-page__summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 42px;
+  border-bottom: var(--border-width) solid var(--border-default);
+}
+.users-page__summary-row .users-page__summary { padding-block: 8px; }
+.users-page__inline-paginator { margin-right: 10px; }
 .users-table { width: 100%; border-collapse: collapse; min-width: 760px; }
 .users-table th { background: var(--surface-header); color: var(--text-secondary); font-size: var(--fs-tag); text-align: left; }
 .users-table th, .users-table td { border-top: var(--border-width) solid var(--border-default); padding: 7px 10px; }
@@ -15,9 +54,14 @@
 .users-table__avatar { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 50%; background: var(--brand-brown); color: var(--text-on-brand); font-size: 10px; font-weight: 700; }
 .users-table__email { display: block; color: var(--text-secondary); font-size: var(--fs-tag); }
 .users-table__row--disabled { opacity: .58; }
+.users-table__edit { border: var(--border-width) solid var(--border-strong); border-radius: var(--radius); padding: 4px 10px; background: var(--surface-card); color: var(--text-primary); cursor: pointer; }
+.users-table__edit:hover { border-color: var(--brand-orange-deep); background: var(--surface-role-selected); }
 .users-page__empty { padding: 40px; text-align: center; color: var(--text-secondary); }
 .users-page__empty--error, .users-page__banner--error { color: var(--state-danger); }
 .users-page__banner { margin-bottom: var(--space-3); padding: 10px 12px; border: var(--border-width) solid currentColor; background: var(--surface-error); }
+.users-page__role-notice { position: fixed; z-index: 5; right: 50%; bottom: calc(var(--opsbar-h) + 18px); display: flex; width: max-content; max-width: min(710px, calc(100vw - 48px)); align-items: center; gap: 8px; padding: 10px 14px; transform: translateX(50%); border-radius: var(--radius); background: var(--text-primary); color: var(--text-on-brand); box-shadow: 0 4px 14px rgb(0 0 0 / 24%); font-size: var(--fs-tag); }
+.users-page__role-notice > svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.users-page__role-notice a { margin-left: 8px; color: var(--text-on-brand); font-weight: 700; text-decoration: underline; }
 .users-page__workspace { min-width: 0; }
 .users-page__list { min-width: 0; }
 .users-drawer { position: fixed; z-index: 4; top: var(--topbar-h); right: 0; bottom: var(--opsbar-h); left: auto; width: var(--drawer-width); max-width: none; max-height: none; display: flex; flex-direction: column; margin: 0; border: 0; padding: 0; background: var(--surface-card); border-left: var(--border-width) solid var(--border-default); box-shadow: var(--drawer-shadow); }
@@ -42,4 +86,8 @@
 @media (max-width: 760px) {
   .users-page--drawer-open { padding-right: 0; }
   .users-drawer { width: min(var(--drawer-width), 100vw); }
+  .users-page__filters { grid-template-columns: 1fr 1fr; }
+  .users-page__filter--search { grid-column: 1 / -1; }
+  .users-page__summary-row { align-items: flex-start; flex-direction: column; }
+  .users-page__inline-paginator { margin: 0 10px 8px auto; }
 }
