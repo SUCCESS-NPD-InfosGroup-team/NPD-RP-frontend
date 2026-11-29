@@ -9,6 +9,12 @@ import type { Filters, RecursoApi, ResourceSearchResponse } from '../types'
 export const API_MODULES = ['planner', 'history', 'insights', 'reports', 'export', 'access', 'notifications'] as const
 export type ApiModule = (typeof API_MODULES)[number]
 
+let unauthorizedRedirectSuppressed = false
+
+export function setUnauthorizedRedirectSuppressed(suppressed: boolean): void {
+  unauthorizedRedirectSuppressed = suppressed
+}
+
 /**
  * Fetch against the backend with the user's token. Paths are relative to /api,
  * which Vite and Vercel proxy to the backend.
@@ -21,7 +27,7 @@ export async function apiFetch(module: ApiModule, path: string, init: RequestIni
 
   const normalizedPath = path.startsWith('/') ? path : '/' + path
   const response = await fetch(`/api/v1/${module}${normalizedPath}`, { ...init, headers })
-  if (response.status === 401) {
+  if (response.status === 401 && !unauthorizedRedirectSuppressed) {
     await keycloak.login()
   }
   return response
