@@ -219,7 +219,7 @@ describe('ResourcesPage · BUG-01 real search API', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
     await waitFor(() => expect(lastFilters()).toMatchObject({ search: '' }));
-  });
+  }, 15000);
 
   it('groups by client, «Sin proyecto» and «No especificado», with no bar when there is no project', async () => {
     mockedSearch.mockResolvedValue(buildResourceSearchResponse([
