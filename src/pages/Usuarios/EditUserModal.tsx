@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { UserRoundX } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Field } from '../../components/ui/Field'
+import closeIcon from '../../assets/modal-close.svg'
+import deleteUserDangerIcon from '../../assets/user-delete-danger.svg'
+import deleteUserWhiteIcon from '../../assets/user-delete-white.svg'
+import deleteWarningIcon from '../../assets/user-delete-warning.svg'
 import { resourcesApi } from '../../services/resources.api'
 import type { Catalogs, ResourceResponse } from '../../services/resources.types'
 import { UsersApiError, usersApi } from '../../services/users'
@@ -379,7 +382,7 @@ export function EditUserModal({ user, roles, onClose, onUpdated, onDeleted }: Re
     : `Editar a ${baseUser.fullName}`
 
   return (
-    <div className="users-edit-overlay" onMouseDown={(event) => {
+    <div className={`users-edit-overlay${confirmingDelete ? ' users-edit-overlay--confirmation' : ''}`} onMouseDown={(event) => {
       if (event.target === event.currentTarget && !submitting && !deleting) onClose()
     }}>
       <section
@@ -415,7 +418,9 @@ export function EditUserModal({ user, roles, onClose, onUpdated, onDeleted }: Re
                   <p>{baseUser.email}</p>
                 </div>
               </>}
-          <button className="users-edit__close" type="button" aria-label="Cerrar" onClick={onClose} disabled={submitting || deleting}>×</button>
+          <button className="users-edit__close" type="button" aria-label="Cerrar" onClick={onClose} disabled={submitting || deleting}>
+            <img src={closeIcon} alt="" />
+          </button>
         </header>
 
         {existingEmployee
@@ -590,12 +595,14 @@ export function EditUserModal({ user, roles, onClose, onUpdated, onDeleted }: Re
                       <section className="users-edit__delete-zone" aria-label="Eliminar usuario">
                         <div>
                           <h3>Eliminar usuario</h3>
-                          <p>Lo borra de la base de datos y cierra sus sesiones al instante. No se puede deshacer.</p>
-                          {baseUser.role === 'npd-leader' && <p>Su registro de empleado se conserva en Recursos.</p>}
+                          <p>
+                            Lo borra de la base de datos y cierra sus sesiones al instante. <strong>No se puede deshacer.</strong>
+                            {baseUser.role === 'npd-leader' && ' Su registro de empleado se conserva en Recursos.'}
+                          </p>
                         </div>
                         <Button
                           variant="danger"
-                          icon={<UserRoundX aria-hidden="true" />}
+                          icon={<img src={deleteUserDangerIcon} alt="" />}
                           onClick={() => {
                             setDeleteError(null)
                             setConfirmingDelete(true)
@@ -654,13 +661,16 @@ function DeleteUserConfirmation({
     <>
       <header className="users-delete__header">
         <h2 id="delete-user-title">¿Eliminar a {user.fullName}?</h2>
-        <button className="users-edit__close" type="button" aria-label="Cerrar" onClick={onCancel} disabled={deleting}>×</button>
+        <button className="users-edit__close" type="button" aria-label="Cerrar" onClick={onCancel} disabled={deleting}>
+          <img src={closeIcon} alt="" />
+        </button>
       </header>
       <div className="users-delete__body">
         <p>Su usuario se borra de la base de datos y sus sesiones se cierran al instante: ya no podrá entrar a la plataforma.</p>
         {error && <ErrorBanner error={error} onRetry={error.retry ? onConfirm : undefined} />}
         <div className="users-delete__warning" role="note">
-          <strong>No se puede deshacer.</strong> Si necesita volver a entrar, tendrás que crear su usuario de nuevo.
+          <img src={deleteWarningIcon} alt="" />
+          <p><strong>No se puede deshacer.</strong> Si necesita volver a entrar, tendrás que crear su usuario de nuevo.</p>
         </div>
         <p className="users-delete__audit">
           La auditoría conserva lo que hizo, con su nombre y correo.
@@ -671,7 +681,7 @@ function DeleteUserConfirmation({
         <Button variant="secondary" onClick={onBack} disabled={deleting}>Volver</Button>
         <div>
           <Button variant="secondary" onClick={onCancel} disabled={deleting}>Cancelar</Button>
-          <Button variant="primary" icon={<UserRoundX aria-hidden="true" />} onClick={onConfirm} disabled={deleting}>
+          <Button variant="primary" icon={<img src={deleteUserWhiteIcon} alt="" />} onClick={onConfirm} disabled={deleting}>
             {deleting ? 'Eliminando…' : 'Eliminar usuario'}
           </Button>
         </div>

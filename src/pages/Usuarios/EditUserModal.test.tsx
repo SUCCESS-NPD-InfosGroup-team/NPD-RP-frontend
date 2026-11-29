@@ -145,7 +145,9 @@ describe('EditUserModal', () => {
 
   it('explains that deleting an NPD Lead keeps their employee record in Recursos', async () => {
     renderModal({ ...user, role: 'npd-leader', employee: { id: 8, employeeNumber: '1008', status: 'ACTIVO', collaborators: 0 } })
-    expect(screen.getByText('Su registro de empleado se conserva en Recursos.')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Eliminar usuario' })).toHaveTextContent(
+      'Lo borra de la base de datos y cierra sus sesiones al instante. No se puede deshacer. Su registro de empleado se conserva en Recursos.',
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
     expect(screen.getByText(/Solo se elimina su usuario: su registro de empleado sigue en Recursos y lo puedes seguir eligiendo como líder NPD\./)).toBeInTheDocument()
