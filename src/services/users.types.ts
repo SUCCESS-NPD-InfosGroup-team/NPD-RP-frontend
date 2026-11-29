@@ -112,4 +112,5 @@ export interface UsersApi {
   getUser(id: number): Promise<User>
   createUser(request: CreateUserRequest): Promise<User>
   updateUser(id: number, request: UpdateUserRequest): Promise<User>
+  deleteUser(id: number, version: number): Promise<void>
 }
