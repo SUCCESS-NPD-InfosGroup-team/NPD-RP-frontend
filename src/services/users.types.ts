@@ -1,7 +1,7 @@
 // Contrato del módulo `access` del backend (HU-02 y HU-03)
 
 export type RoleCode = 'operations-administrator' | 'npd-leader' | 'customer-success' | 'guest'
-export type UserState = 'PENDING' | 'ACTIVE' | 'DISABLED'
+export type UserState = 'PENDING' | 'ACTIVE'
 
 export interface Role {
   code: RoleCode

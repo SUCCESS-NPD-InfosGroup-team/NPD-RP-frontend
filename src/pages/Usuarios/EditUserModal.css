@@ -310,7 +310,6 @@
 
 .users-edit__state--active { background: var(--state-ok-tint); color: var(--state-ok); }
 .users-edit__state--pending { background: var(--state-warn-tint); color: var(--state-warn); }
-.users-edit__state--disabled { background: var(--surface-header); color: var(--text-secondary); }
 
 .users-edit__footer {
   display: flex;

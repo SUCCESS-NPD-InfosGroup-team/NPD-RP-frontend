@@ -20,11 +20,11 @@ const PAGE_SIZE = 25
 const FULL_NAME_MAX = 150
 const EMAIL_MAX = 254
 const SELF_ROLE_CHANGE_NOTICE = 'npd.user-role-change-notice'
+const SELF_USER_DELETE_NOTICE = 'npd.user-delete-notice'
 
 const STATE_LABELS: Record<UserState, { label: string; tone: ChipTone }> = {
   PENDING: { label: 'Pendiente', tone: 'warn' },
   ACTIVE: { label: 'Activo', tone: 'ok' },
-  DISABLED: { label: 'Desactivado', tone: 'neutral' },
 }
 
 const lastAccessFormat = new Intl.DateTimeFormat('es', {
@@ -83,7 +83,7 @@ function UsersAdministration() {
   const [rolesError, setRolesError] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<User | null>(null)
-  const [notice, setNotice] = useState(() => takeSelfRoleChangeNotice())
+  const [notice, setNotice] = useState(() => takeSelfAccessNotice())
   const [roleNotice, setRoleNotice] = useState<{ fullName: string; role: string; employeeId: number; collaborators: number } | null>(null)
   const createUserButtonRef = useRef<HTMLButtonElement>(null)
   const restoreFocusRef = useRef(false)
@@ -231,8 +231,17 @@ function UsersAdministration() {
           user={editingUser}
           roles={roles}
           onClose={() => setEditingUser(null)}
-          onDeleted={() => {
+          onDeleted={(deleted) => {
+            const isCurrentUser = Boolean(currentUser.email)
+              && currentUser.email?.toLowerCase() === deleted.email.toLowerCase()
+            if (isCurrentUser) {
+              sessionStorage.setItem(
+                SELF_USER_DELETE_NOTICE,
+                'Tu cuenta se eliminó de la plataforma. La sesión terminó; inicia sesión con otra cuenta para continuar.',
+              )
+            }
             setEditingUser(null)
+            setNotice(`${deleted.fullName} se eliminó de la plataforma. Queda en la auditoría.`)
             setPage(0)
             setReloadKey((key) => key + 1)
           }}
@@ -315,7 +324,6 @@ function UsersTable({
   })
   const activeCount = visibleUsers.filter((item) => item.state === 'ACTIVE').length
   const pendingCount = visibleUsers.filter((item) => item.state === 'PENDING').length
-  const disabledCount = visibleUsers.filter((item) => item.state === 'DISABLED').length
   return (
     <div className="users-page__table-wrap">
       <div className="users-page__filters">
@@ -350,7 +358,6 @@ function UsersTable({
           <span>{visibleUsers.length} {visibleUsers.length === 1 ? 'usuario' : 'usuarios'}</span>
           {activeCount > 0 && <span> · {activeCount} {activeCount === 1 ? 'activo' : 'activos'}</span>}
           {pendingCount > 0 && <span> · {pendingCount} {pendingCount === 1 ? 'pendiente' : 'pendientes'}</span>}
-          {disabledCount > 0 && <span> · {disabledCount} {disabledCount === 1 ? 'desactivado' : 'desactivados'}</span>}
         </div>
         {total > 0 && (
           <Paginador
@@ -367,9 +374,9 @@ function UsersTable({
         : <table className="users-table">
           <thead><tr><th>USUARIO</th><th>ROL</th><th>ESTADO</th><th>ÚLTIMO ACCESO</th><th>CREADO</th><th>ACCIONES</th></tr></thead>
           <tbody>{visibleUsers.map((item) => {
-            const state = STATE_LABELS[item.state] ?? { label: item.state, tone: 'neutral' }
+            const state = STATE_LABELS[item.state]
             return (
-              <tr className={item.state === 'DISABLED' ? 'users-table__row--disabled' : ''} key={item.id}>
+              <tr key={item.id}>
                 <td><div className="users-table__person"><span className="users-table__avatar" aria-hidden="true">{getInitials(item.fullName)}</span><span><strong>{item.fullName}{item.email.toLowerCase() === ownEmail ? ' (tú)' : ''}</strong><span className="users-table__email">{item.email}</span></span></div></td>
                 <td><Chip tone={item.role === 'operations-administrator' ? 'orange' : 'neutral'}>{roleName(roles, item.role)}</Chip></td>
                 <td><Chip tone={state.tone}>{state.label}</Chip></td>
@@ -541,8 +548,12 @@ function getInitials(name: string): string {
   return name.split(' ').filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
 }
 
-function takeSelfRoleChangeNotice(): string {
-  const message = sessionStorage.getItem(SELF_ROLE_CHANGE_NOTICE) ?? ''
-  if (message) sessionStorage.removeItem(SELF_ROLE_CHANGE_NOTICE)
-  return message
+function takeSelfAccessNotice(): string {
+  for (const key of [SELF_USER_DELETE_NOTICE, SELF_ROLE_CHANGE_NOTICE]) {
+    const message = sessionStorage.getItem(key)
+    if (!message) continue
+    sessionStorage.removeItem(key)
+    return message
+  }
+  return ''
 }

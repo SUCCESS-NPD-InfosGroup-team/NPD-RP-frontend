@@ -806,9 +806,7 @@ function formatLastAccess(value: string | null): string {
 }
 
 function stateLabel(state: User['state']): string {
-  if (state === 'ACTIVE') return 'Activo'
-  if (state === 'PENDING') return 'Pendiente'
-  return 'Desactivado'
+  return state === 'ACTIVE' ? 'Activo' : 'Pendiente'
 }
 
 function initials(name: string): string {

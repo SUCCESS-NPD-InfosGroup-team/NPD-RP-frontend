@@ -10,6 +10,7 @@ const mockedApi = vi.hoisted(() => ({
   getUser: vi.fn(),
   createUser: vi.fn(),
   updateUser: vi.fn(),
+  deleteUser: vi.fn(),
 }))
 
 const authState = vi.hoisted(() => ({
@@ -63,6 +64,7 @@ describe('UsuariosPage', () => {
       createdAt: '2026-11-03T14:00:00Z', createdBy: 'María Pérez', version: 0, employee: null,
     })
     mockedApi.updateUser.mockReset()
+    mockedApi.deleteUser.mockReset().mockResolvedValue(undefined)
   })
 
   it.each([['guest'], ['npd-leader'], ['customer-success']])(
@@ -151,6 +153,34 @@ describe('UsuariosPage', () => {
     expect(toast).toHaveTextContent('Se guardaron los cambios de Ana Ríos.')
   })
 
+  it('shows the Figma deletion notice and refreshes the users list after deletion', async () => {
+    mockedApi.listUsers
+      .mockResolvedValueOnce(page(users))
+      .mockResolvedValueOnce(page([users[1]!]))
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Ana María Ríos' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar usuario' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Ana María Ríos se eliminó de la plataforma. Queda en la auditoría.')
+    await waitFor(() => expect(mockedApi.listUsers).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByText('Ana María Ríos')).not.toBeInTheDocument()
+  })
+
+  it('stores a login message when the administrator deletes their own account', async () => {
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar María Pérez' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar usuario' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('María Pérez se eliminó de la plataforma. Queda en la auditoría.')
+    expect(sessionStorage.getItem('npd.user-delete-notice')).toBe(
+      'Tu cuenta se eliminó de la plataforma. La sesión terminó; inicia sesión con otra cuenta para continuar.',
+    )
+    await waitFor(() => expect(mockedApi.listUsers).toHaveBeenCalledTimes(2))
+  })
+
   it('shows the changed-role notice with the linked employee and collaborator count', async () => {
     mockedApi.updateUser.mockResolvedValueOnce({
       ...users[0],
@@ -186,6 +216,14 @@ describe('UsuariosPage', () => {
     await renderLoaded()
     expect(screen.getByText('Tu rol cambió. Inicia sesión para continuar.')).toBeInTheDocument()
     expect(sessionStorage.getItem('npd.user-role-change-notice')).toBeNull()
+  })
+
+  it('shows and consumes the own-deletion login message after returning from login', async () => {
+    sessionStorage.setItem('npd.user-delete-notice', 'Tu cuenta se eliminó. Inicia sesión con otra cuenta.')
+    await renderLoaded()
+
+    expect(screen.getByText('Tu cuenta se eliminó. Inicia sesión con otra cuenta.')).toBeInTheDocument()
+    expect(sessionStorage.getItem('npd.user-delete-notice')).toBeNull()
   })
 
   it('shows the role code when the roles could not be loaded', async () => {
