@@ -21,6 +21,7 @@ vi.mock('../../services/projects', () => ({
 vi.mock('../../services/resources', () => ({
   getResourcesApi: () => Promise.resolve({ getNpdLeads: serviceMocks.getNpdLeads }),
 }))
+const spreadsheetMocks = vi.hoisted(() => ({ saveAs: vi.fn() }))
 vi.mock('xlsx', () => ({
   utils: {
     json_to_sheet: vi.fn((rows: unknown[]) => ({ rows })),
@@ -29,7 +30,6 @@ vi.mock('xlsx', () => ({
   },
   write: vi.fn(() => new Uint8Array([1])),
 }))
-const spreadsheetMocks = vi.hoisted(() => ({ saveAs: vi.fn() }))
 vi.mock('file-saver', () => ({ saveAs: spreadsheetMocks.saveAs }))
 vi.mock('../../components/recursos/ResourceDetailDrawer', () => ({
   ResourceDetailDrawer: ({ resource, onClose }: { resource: { nombre: string }; onClose: () => void }) => (

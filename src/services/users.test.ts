@@ -14,6 +14,17 @@ const user: User = {
   role: 'npd-leader',
   state: 'PENDING',
   lastAccessAt: null,
+  createdAt: '2026-10-20T14:00:00Z',
+  createdBy: 'María Pérez',
+  version: 3,
+  employee: null,
+}
+
+const employee: User['employee'] = {
+  id: 17,
+  employeeNumber: '1105',
+  status: 'ACTIVO',
+  collaborators: 6,
 }
 
 function json(body: unknown, status = 200): Response {
@@ -34,6 +45,13 @@ describe('users HTTP API', () => {
     mockedApiFetch.mockResolvedValueOnce(json(page))
     await expect(httpUsersApi.listUsers(1, 25)).resolves.toEqual(page)
     expect(mockedApiFetch).toHaveBeenCalledWith('access', '/users?page=1&size=25')
+  })
+
+  it('gets one user, including the edit metadata and employee link', async () => {
+    const linkedUser = { ...user, employee }
+    mockedApiFetch.mockResolvedValueOnce(json(linkedUser))
+    await expect(httpUsersApi.getUser(12)).resolves.toEqual(linkedUser)
+    expect(mockedApiFetch).toHaveBeenCalledWith('access', '/users/12')
   })
 
   it('creates a user with a JSON body', async () => {
@@ -59,6 +77,70 @@ describe('users HTTP API', () => {
     const error = await httpUsersApi.createUser({ fullName: 'x', email: 'x', role: 'guest' }).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(UsersApiError)
     expect(error).toMatchObject(problem)
+  })
+
+  it('sends an update with only the supplied fields and returns the updated user', async () => {
+    const request = {
+      version: 3,
+      fullName: 'Ana María Ríos',
+      role: 'npd-leader' as const,
+      employee: {
+        employeeNumber: '1105',
+        genderId: 1,
+        positionId: 4,
+        workModeId: 2,
+        hireDate: '2026-03-03',
+        status: 'ACTIVO' as const,
+      },
+    }
+    const updated = { ...user, role: 'npd-leader' as const, version: 4, employee }
+    mockedApiFetch.mockResolvedValueOnce(json(updated))
+
+    await expect(httpUsersApi.updateUser(12, request)).resolves.toEqual(updated)
+    expect(mockedApiFetch).toHaveBeenCalledWith('access', '/users/12', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    })
+  })
+
+  it.each([
+    ['400 VALIDATION_FAILED', 400, 'VALIDATION_FAILED', { errors: [{ field: 'employee.positionId', code: 'REQUIRED', message: 'Selecciona la posición.' }] }],
+    ['409 CONCURRENT_MODIFICATION', 409, 'CONCURRENT_MODIFICATION', { currentVersion: 4 }],
+    ['409 LAST_OPERATIONS_ADMINISTRATOR', 409, 'LAST_OPERATIONS_ADMINISTRATOR', {}],
+    ['409 NPD_LEAD_WITHOUT_EMPLOYEE', 409, 'NPD_LEAD_WITHOUT_EMPLOYEE', {}],
+    ['409 EXISTING_NPD_LEAD_EMPLOYEE', 409, 'EXISTING_NPD_LEAD_EMPLOYEE', {
+      matchedBy: 'EMAIL',
+      existingEmployee: {
+        id: 24,
+        name: 'Laura Ortiz',
+        employeeNumber: '2045',
+        email: 'laura@infosgroup.com',
+        position: 'Analista',
+        project: 'Proyecto A',
+        leader: 'Marta Ruiz',
+        status: 'ACTIVO',
+        hireDate: '2021-02-01',
+      },
+    }],
+    ['409 EMPLOYEE_NOT_LINKABLE', 409, 'EMPLOYEE_NOT_LINKABLE', {
+      reason: 'HAS_USER',
+      existingResourceId: 24,
+      existingResourceName: 'Laura Ortiz',
+    }],
+    ['503 IDENTITY_PROVIDER_UNAVAILABLE', 503, 'IDENTITY_PROVIDER_UNAVAILABLE', {}],
+  ] as const)('preserves typed contract details for %s', async (_label, status, code, properties) => {
+    const body = { status, code, title: 'No se pudo editar', detail: 'No se guardaron los cambios.', ...properties }
+    mockedApiFetch.mockResolvedValueOnce(json(body, status))
+
+    const error = await httpUsersApi.updateUser(12, {
+      version: 3,
+      fullName: 'Ana María Ríos',
+      role: 'guest',
+    }).catch((cause: unknown) => cause)
+
+    expect(error).toBeInstanceOf(UsersApiError)
+    expect(error).toMatchObject(body)
   })
 
   it('uses fallback texts when the error has no body', async () => {
@@ -87,6 +169,25 @@ describe('users mock API', () => {
     const created = await api.createUser({ fullName: '  Nueva Persona ', email: 'Nueva@InfosGroup.com', role: 'guest' })
     expect(created).toMatchObject({ id: 4, fullName: 'Nueva Persona', email: 'nueva@infosgroup.com', state: 'PENDING', lastAccessAt: null })
     await expect(api.listUsers(0, 25)).resolves.toMatchObject({ page: { totalElements: 4 } })
+  })
+
+  it('updates mock users and keeps the response in GET contract shape', async () => {
+    const api = createMockUsersApi([user])
+    const updated = await api.updateUser(12, {
+      version: 3,
+      fullName: 'Ana Ríos',
+      role: 'guest',
+    })
+    expect(updated).toMatchObject({
+      id: 12,
+      fullName: 'Ana Ríos',
+      role: 'guest',
+      createdAt: user.createdAt,
+      createdBy: user.createdBy,
+      version: 4,
+      employee: null,
+    })
+    await expect(api.getUser(12)).resolves.toEqual(updated)
   })
 
   it('rejects a taken email with EMAIL_TAKEN', async () => {

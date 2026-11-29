@@ -5,14 +5,15 @@
 Ejecutar desde la raíz del proyecto:
 
 ```powershell
-npm test -- --run src/services/users.test.ts
+npm exec -- vitest run src/services/users.test.ts src/pages/Usuarios/EditUserModal.test.tsx src/pages/Usuarios/UsuariosPage.test.tsx
 ```
 
 La suite comprueba:
 
-1. Carga de los usuarios iniciales y creación de una cuenta activa.
-2. Rechazo de correos duplicados sin distinguir mayúsculas y minúsculas.
-3. Errores simulados de autorización y proveedor de identidad.
+1. Contratos HTTP de GET, POST y PUT, incluidos ProblemDetails 400/409/503.
+2. Alta, edición, validación, control de versión y reintento.
+3. Registro y vinculación de empleados NPD Lead.
+4. Cambio del rol propio y aviso al regresar del login.
 
 ## Prueba manual con mock
 
@@ -26,17 +27,22 @@ Configura `VITE_USE_MOCK_API=true` antes de iniciar Vite.
 6. Envía el formulario vacío y verifica los mensajes de validación.
 7. Registra un nombre, correo y rol válidos; confirma el mensaje de éxito.
 8. Repite el correo existente y confirma el error de duplicado.
-9. Pulsa **Editar**, **Reactivar** y **Matriz de permisos**; deben ser
-   controles disponibles, aunque todavía no ejecuten cambios.
+9. Pulsa **Editar** y guarda sin modificar ningún campo; confirma que no
+   aparezca un aviso de guardado.
+10. Cambia a **NPD Lead** y verifica el formulario del empleado, catálogos y
+    validaciones.
+11. Cambia el rol de un NPD Lead con colaboradores y revisa el aviso de
+    reasignación. No pruebes eliminación: pertenece a SCRUM-232.
 
 ## Prueba manual contra API
 
 1. Configura `VITE_USE_MOCK_API=false` o elimina la variable.
 2. Inicia el backend con los endpoints del módulo `access`.
 3. Ejecuta el mismo flujo manual.
-4. Comprueba en la red del navegador que las solicitudes sean:
-   `GET /api/v1/access/users` y `POST /api/v1/access/users`.
-5. Verifica las respuestas `403`, `409`, `502` y `503` en la interfaz.
+4. Comprueba que guardar use `PUT /api/v1/access/users/{id}` y que una
+   modificación concurrente active `GET /api/v1/access/users/{id}` para
+   recargar la versión actual.
+5. Verifica las respuestas `400`, `403`, `404`, `409` y `503` en la interfaz.
 
 La autorización real corresponde al backend. El frontend solo oculta o muestra
 controles para mejorar la experiencia de usuario.

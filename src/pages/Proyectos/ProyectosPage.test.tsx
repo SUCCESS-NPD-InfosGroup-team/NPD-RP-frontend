@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, vi } from 'vitest'
 import { ProjectsPage } from './ProyectosPage'
 import { useAuth } from '../../context/AuthContext'
 import { useProjects } from '../../hooks/useProjects'
 import { getResourcesApi } from '../../services/resources'
+import { projectDetailApi } from '../../services/projectDetail.api'
 
 const exportMocks = vi.hoisted(() => ({
   jsonToSheet: vi.fn((rows: unknown[]) => ({ rows })),
@@ -27,6 +29,12 @@ vi.mock('file-saver', () => ({ saveAs: exportMocks.saveAs }))
 vi.mock('../../context/AuthContext', () => ({ useAuth: vi.fn() }))
 vi.mock('../../hooks/useProjects', () => ({ useProjects: vi.fn() }))
 vi.mock('../../services/resources', () => ({ getResourcesApi: vi.fn() }))
+vi.mock('../../services/projectDetail.api', () => ({
+  projectDetailApi: {
+    getProject: vi.fn(),
+    reactivateProject: vi.fn(),
+  },
+}))
 vi.mock('../../components/proyectos/NewProjectModal', () => ({
   NewProjectModal: () => null,
 }))
@@ -34,9 +42,18 @@ vi.mock('../../components/proyectos/NewProjectModal', () => ({
 const mockedUseAuth = vi.mocked(useAuth)
 const mockedUseProjects = vi.mocked(useProjects)
 const mockedGetResourcesApi = vi.mocked(getResourcesApi)
+const mockedProjectDetailApi = vi.mocked(projectDetailApi)
 const projectsApi = {
   listProjects: vi.fn(),
   listClients: vi.fn(),
+}
+
+function renderProjectsPage() {
+  return render(
+    <MemoryRouter>
+      <ProjectsPage />
+    </MemoryRouter>,
+  )
 }
 
 describe('ProjectsPage', () => {
@@ -88,9 +105,89 @@ describe('ProjectsPage', () => {
   })
 
   it('shows the export action disabled when there are no projects', () => {
-    render(<ProjectsPage />)
+    renderProjectsPage()
 
     expect(screen.getByRole('button', { name: 'Exportar' })).toBeDisabled()
+  })
+
+  it('reactivates a listed project with its current version and refreshes projects', async () => {
+    const inactiveProject = {
+      id: '8',
+      name: 'Atlas',
+      client: { id: '4', name: 'Cliente de prueba', isInternal: false },
+      teamSize: 0,
+      members: [],
+      leads: [],
+      startDate: '2025-02-03',
+      contractEnd: null,
+      pendingCount: 0,
+      active: false,
+    }
+    const refetch = vi.fn().mockResolvedValue(undefined)
+    mockedUseProjects.mockReturnValue({
+      data: {
+        items: [inactiveProject],
+        page: 1,
+        pageSize: 25,
+        total: 1,
+        totalPages: 1,
+      },
+      summary: {
+        activeProjects: 0,
+        activeClients: 0,
+        contractEndingSoon: 0,
+        withoutTeam: 0,
+        unassignedPeople: 0,
+      },
+      loading: false,
+      error: undefined,
+      filters: { includeInactive: true },
+      page: 1,
+      setPage: vi.fn(),
+      refetch,
+      api: projectsApi as never,
+    })
+    mockedProjectDetailApi.getProject.mockResolvedValue({
+      id: 8,
+      name: 'Atlas',
+      client: { id: 4, name: 'Cliente de prueba', isInternal: false },
+      active: false,
+      startDate: '2025-02-03',
+      contractEndDate: null,
+      daysToContractEnd: null,
+      teamSize: 0,
+      pendingConfirmation: 0,
+      indefiniteCount: 0,
+      nextAssignmentEnd: null,
+      leads: [],
+      version: 7,
+      updatedAt: '2026-11-25T18:30:00Z',
+    })
+    mockedProjectDetailApi.reactivateProject.mockResolvedValue({
+      id: 8,
+      name: 'Atlas',
+      client: { id: 4, name: 'Cliente de prueba', isInternal: false },
+      active: true,
+      startDate: '2025-02-03',
+      contractEndDate: null,
+      daysToContractEnd: null,
+      teamSize: 0,
+      pendingConfirmation: 0,
+      indefiniteCount: 0,
+      nextAssignmentEnd: null,
+      leads: [],
+      version: 8,
+      updatedAt: '2026-11-26T18:30:00Z',
+    })
+
+    renderProjectsPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivar Atlas' }))
+
+    await waitFor(() => {
+      expect(mockedProjectDetailApi.getProject).toHaveBeenCalledWith('8')
+      expect(mockedProjectDetailApi.reactivateProject).toHaveBeenCalledWith('8', 7)
+      expect(refetch).toHaveBeenCalledOnce()
+    })
   })
 
   it('exports every project page using the active filters', async () => {
@@ -146,7 +243,7 @@ describe('ProjectsPage', () => {
       api: projectsApi as never,
     })
 
-    render(<ProjectsPage />)
+    renderProjectsPage()
     await screen.findByRole('option', { name: 'Cliente de prueba' })
     fireEvent.change(screen.getByLabelText('Cliente'), { target: { value: '4' } })
     fireEvent.click(screen.getByRole('button', { name: 'Exportar' }))
@@ -171,7 +268,7 @@ describe('ProjectsPage', () => {
   })
 
   it('uses the backend-supported search filter', async () => {
-    render(<ProjectsPage />)
+    renderProjectsPage()
 
     fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'Atlas' } })
 
@@ -181,13 +278,13 @@ describe('ProjectsPage', () => {
   })
 
   it('exposes the backend-supported no-contract-end filter', () => {
-    render(<ProjectsPage />)
+    renderProjectsPage()
 
     expect(screen.getByRole('option', { name: 'Sin fecha' })).toBeInTheDocument()
   })
 
   it('shows all KPIs returned by the projects API', () => {
-    render(<ProjectsPage />)
+    renderProjectsPage()
 
     expect(screen.getByText('SIN EQUIPO')).toBeInTheDocument()
     expect(screen.getByText('COLABORADORES SIN PROYECTO')).toBeInTheDocument()
@@ -248,7 +345,7 @@ describe('ProjectsPage', () => {
       api: projectsApi as never,
     })
 
-    render(<ProjectsPage />)
+    renderProjectsPage()
     fireEvent.click(screen.getByRole('button', { name: 'Exportar' }))
     fireEvent.click(screen.getByRole('radio', { name: /csv/i }))
     fireEvent.click(screen.getByRole('button', { name: 'Exportar todo' }))
@@ -263,7 +360,7 @@ describe('ProjectsPage', () => {
   })
 
   it('hides the paginator when there are no projects', () => {
-    render(<ProjectsPage />)
+    renderProjectsPage()
 
     expect(screen.queryByRole('navigation', { name: 'Paginación' })).not.toBeInTheDocument()
   })
@@ -305,7 +402,7 @@ describe('ProjectsPage', () => {
       api: undefined,
     })
 
-    render(<ProjectsPage />)
+    renderProjectsPage()
 
     expect(screen.getByRole('navigation', { name: 'Paginación' })).toBeInTheDocument()
   })
@@ -347,13 +444,17 @@ describe('ProjectsPage', () => {
       refetch: vi.fn(),
       api: undefined,
     }))
-    const view = render(<ProjectsPage />)
+    const view = renderProjectsPage()
 
     expect(await screen.findByRole('option', { name: 'Noel Vega' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Mara Sol' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Solo en esta página' })).not.toBeInTheDocument()
     page = 2
-    view.rerender(<ProjectsPage />)
+    view.rerender(
+      <MemoryRouter>
+        <ProjectsPage />
+      </MemoryRouter>,
+    )
     expect(screen.getByRole('option', { name: 'Noel Vega' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Solo en otra página' })).not.toBeInTheDocument()
   })

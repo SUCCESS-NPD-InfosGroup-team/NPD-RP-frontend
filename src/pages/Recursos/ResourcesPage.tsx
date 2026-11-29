@@ -1,7 +1,7 @@
 // src/pages/Recursos/ResourcesPage.tsx
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CSSProperties } from 'react';
-import type { Filters, Recurso } from '../../types';
+import type { Filters, Recurso, RecursoApi } from '../../types';
 import { searchAllRecursos, searchRecursos } from '../../services/api';
 import { getProjectsApi } from '../../services/projects';
 import { getResourcesApi } from '../../services/resources';
@@ -13,10 +13,9 @@ import type { BulkAssignmentResponse } from '../../services/bulkAssignment.types
 import { ChevronLeft, ChevronRight, Download, GanttChartSquare, Plus, Table, UserPlus, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ArrivalsStrip } from '../../components/arribos/ArrivalsStrip';
+import { toRecursoFromArrival } from '../../components/arribos/arrivalsView';
 import { useOpenRegisterResource } from '../../components/recursos/registerProject';
 import { exportFileName, statusText, toExportRows } from './resourceExport';
-import { toRecursoFromArrival } from '../../components/arribos/arrivalsView';
-import type { RecursoApi } from '../../types';
 import './ResourcesPage.css';
 
 
@@ -767,49 +766,11 @@ useEffect(() => {
             </button>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            {viewMode === 'roster' && (
             <span style={{ color: C.muted }}>
-            {viewMode === 'roster'
-              ? <>Agrupado por <strong style={{ color: C.text }}>Cliente → Proyecto</strong></>
-              : <>Vista completa · <strong style={{ color: C.text }}>22 columnas</strong></>}
-          </span>
-            )}
-            <div role="group" aria-label="Modo de vista" style={{ display: 'inline-flex', backgroundColor: C.headRow, padding: 2, borderRadius: 5, border: `1px solid ${C.border}` }}>
-              <button
-                type="button"
-                onClick={() => setViewMode('roster')}
-                style={{
-                  padding: '4px 12px',
-                  border: 'none',
-                  borderRadius: 4,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  backgroundColor: viewMode === 'roster' ? C.surface : 'transparent',
-                  color: viewMode === 'roster' ? C.text : C.muted,
-                  boxShadow: viewMode === 'roster' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-                }}
-              >
-                Roster
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('tabla')}
-                style={{
-                  padding: '4px 12px',
-                  border: 'none',
-                  borderRadius: 4,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  backgroundColor: viewMode === 'tabla' ? C.surface : 'transparent',
-                  color: viewMode === 'tabla' ? C.text : C.muted,
-                  boxShadow: viewMode === 'tabla' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-                }}
-              >
-                Tabla
-              </button>
-            </div>
+              {viewMode === 'roster'
+                ? <>Agrupado por <strong style={{ color: C.text }}>Cliente → Proyecto</strong></>
+                : <>Vista completa · <strong style={{ color: C.text }}>22 columnas</strong></>}
+            </span>
           </div>
         </div>
 
@@ -838,10 +799,12 @@ useEffect(() => {
             </div>
 
 {!loading && !error && recursos.length === 0 && (
-            <div style={{ padding: '28px 16px', textAlign: 'center', color: C.muted, fontSize: 13 }}>
-              Ningún colaborador cumple los filtros.
-            </div>
-          )}
+  <EmptyResourcesState
+    searchText={filters.search ?? ''}
+    onClearSearch={() => updateFilters({ search: '' })}
+    onResetFilters={resetFilters}
+  />
+)}
 
             {grupos.map(({ cliente, proyecto, kind, recs }) => (
               <div key={`${cliente}||${proyecto}`}>
@@ -1026,13 +989,17 @@ useEffect(() => {
           </div>
         </div>
         ) : (
+
           /* VISTA TABLA DE 22 COLUMNAS CON NOMBRE FIJO */
           <div style={{ overflowX: 'auto', minHeight: 400 }}>
 {!loading && !error && recursos.length === 0 && (
-  <div style={{ padding: '28px 16px', textAlign: 'center', color: C.muted, fontSize: 13 }}>
-    Ningún colaborador cumple los filtros.
-  </div>
+  <EmptyResourcesState
+    searchText={filters.search ?? ''}
+    onClearSearch={() => updateFilters({ search: '' })}
+    onResetFilters={resetFilters}
+  />
 )}
+
             {!loading && recursos.length > 0 && (
               <table style={{ width: 'max-content', minWidth: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                 <thead>
@@ -1256,6 +1223,67 @@ const ErrorBanner = ({ message, onRetry }: { message: string; onRetry: () => voi
     <button onClick={onRetry} style={{ fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', color: C.danger }}>Reintentar</button>
   </div>
 );
+
+const EmptyResourcesState = ({
+  searchText,
+  onClearSearch,
+  onResetFilters,
+}: {
+  searchText: string;
+  onClearSearch: () => void;
+  onResetFilters: () => void;
+}) => {
+  const query = searchText.trim();
+  const hasSearch = query !== '';
+
+  return (
+    <div style={{ padding: '32px 16px', textAlign: 'center', color: C.muted, fontSize: 13, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+      <p style={{ margin: 0, fontWeight: 500, color: C.text }}>
+        {hasSearch ? `Ningún recurso coincide con «${query}»` : 'Ningún colaborador cumple los filtros.'}
+      </p>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+        {hasSearch && (
+          <button
+            type="button"
+            className="rp-btn"
+            onClick={onClearSearch}
+            style={{
+              height: 32,
+              padding: '0 12px',
+              border: `1px solid ${C.border}`,
+              background: C.surface,
+              borderRadius: 4,
+              cursor: 'pointer',
+              fontSize: 12,
+              fontWeight: 600,
+              color: C.text,
+            }}
+          >
+            Limpiar búsqueda
+          </button>
+        )}
+        <button
+          type="button"
+          className="rp-btn"
+          onClick={onResetFilters}
+          style={{
+            height: 32,
+            padding: '0 12px',
+            border: 'none',
+            background: C.chipBg,
+            borderRadius: 4,
+            cursor: 'pointer',
+            fontSize: 12,
+            fontWeight: 600,
+            color: C.link,
+          }}
+        >
+          Quitar todos los filtros
+        </button>
+      </div>
+    </div>
+  );
+};
 
 export const RowAction = ({ label, onClick }: { label: string; onClick: () => void }) => (
   <button onClick={onClick} style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.link, fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>

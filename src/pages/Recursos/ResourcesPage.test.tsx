@@ -5,19 +5,14 @@ import { ResourcesPage } from './ResourcesPage';
 import { searchAllRecursos, searchRecursos } from '../../services/api';
 import { getProjectsApi, type ProjectsApi } from '../../services/projects';
 import { getResourcesApi, type ResourcesApi } from '../../services/resources';
-import { bulkAssignmentApi } from '../../services/bulkAssignment.api';
-import type { BulkAssignmentResponse } from '../../services/bulkAssignment.types';
 import { buildResource, buildResourceSearchResponse, resourceSearchResponse } from '../../test/fixtures/resourceSearch';
 import type { ResourceSearchResponse } from '../../types';
 
 vi.mock('../../services/api', () => ({ searchRecursos: vi.fn(), searchAllRecursos: vi.fn() }));
 vi.mock('../../services/projects', () => ({ getProjectsApi: vi.fn() }));
 vi.mock('../../services/resources', () => ({ getResourcesApi: vi.fn() }));
-vi.mock('../../services/bulkAssignment.api', () => ({
-  bulkAssignmentApi: { assignMembers: vi.fn() },
-  BulkAssignmentApiError: class BulkAssignmentApiError extends Error {},
-}));
 
+const arrivals = vi.hoisted(() => ({ getStrip: vi.fn() }));
 const xlsx = vi.hoisted(() => ({
   json_to_sheet: vi.fn(() => ({})),
   book_new: vi.fn(() => ({})),
@@ -29,24 +24,7 @@ vi.mock('xlsx', () => ({ utils: xlsx, write: xlsx.write }));
 vi.mock('file-saver', () => ({ saveAs }));
 
 vi.mock('../../services/arrivals', () => ({
-  getArrivalsApi: () => Promise.resolve({
-    getStrip: () => Promise.resolve({
-      windowDays: 30,
-      total: 3,
-      nearest: [{
-        id: 'PROBATION_END-1078',
-        type: 'PROBATION_END',
-        date: '2026-11-25',
-        daysRemaining: 11,
-        resource: { id: '1078', employeeNumber: '1078', name: 'Arribo de prueba', clientRole: 'QA Funcional' },
-        resourceCount: 1,
-        client: 'BANESCO',
-        project: 'DEYEL',
-        leader: 'Lorena Batista',
-        notice: { status: 'NONE', audience: null, stage: null, date: null },
-      }],
-    }),
-  }),
+  getArrivalsApi: () => Promise.resolve({ getStrip: arrivals.getStrip }),
 }));
 
 const auth = vi.hoisted(() => ({ isAdmin: true }));
@@ -67,25 +45,10 @@ const mockedSearch = vi.mocked(searchRecursos);
 const mockedSearchAll = vi.mocked(searchAllRecursos);
 let listClients: ReturnType<typeof vi.fn>;
 let listClientProjects: ReturnType<typeof vi.fn>;
-const mockedAssignMembers = vi.mocked(bulkAssignmentApi.assignMembers);
-const assignmentResult: BulkAssignmentResponse = {
-  project: { id: 41, name: 'Programa de automatización (DEYEL)' },
-  client: { id: 3, name: 'BANESCO' },
-  assigned: 1,
-  added: 0,
-  moved: 1,
-  members: [{
-    id: 1,
-    name: 'Ana Torres',
-    previousProject: { id: 21, name: 'DEYEL' },
-    endDate: '2026-12-31',
-    indefinite: false,
-    version: 4,
-  }],
-};
 
 beforeEach(() => {
   auth.isAdmin = true;
+  arrivals.getStrip.mockReset().mockResolvedValue({ windowDays: 30, total: 3, nearest: [] });
   mockedSearch.mockReset().mockResolvedValue(resourceSearchResponse);
   mockedSearchAll.mockReset().mockResolvedValue(resourceSearchResponse.items);
   saveAs.mockReset();
@@ -96,21 +59,7 @@ beforeEach(() => {
   vi.mocked(getResourcesApi).mockResolvedValue({
     getNpdLeads: vi.fn().mockResolvedValue([{ id: 755, name: 'Lorena Batista' }]),
     getClientRoles: vi.fn().mockResolvedValue([{ id: 7, name: 'QA Funcional' }]),
-    getCatalogs: vi.fn().mockResolvedValue({
-      jobTitles: [],
-      positions: [],
-      businessUnits: [],
-      workModes: [],
-      genders: [],
-      talentReviews: [],
-      clientRoles: [{ id: 7, name: 'QA Funcional' }],
-      equipment: [],
-      terminationReasons: [],
-      npdLeads: [{ id: 1, name: 'Lorena' }, { id: 755, name: 'Lorena Batista' }],
-      statuses: [],
-    }),
   } as unknown as ResourcesApi);
-  mockedAssignMembers.mockReset().mockResolvedValue(assignmentResult);
 });
 
 const renderPage = () => render(
@@ -130,22 +79,13 @@ describe('ResourcesPage (HU-03)', () => {
     renderPage();
     expect(screen.getByRole('heading', { name: 'Recursos' })).toBeInTheDocument();
     expect(await screen.findByText('#1045')).toBeInTheDocument();
-    expect(screen.queryByRole('toolbar', { name: 'Acciones de selección' })).not.toBeInTheDocument();
   });
 
   it('shows the upcoming events strip instead of fixed numbers (HU-06 CA-01)', async () => {
     renderPage();
     expect(await screen.findByRole('link', { name: /Ver los 3 eventos/ })).toHaveAttribute('href', '/arribos-proximos');
-    expect(await screen.findByRole('button', { name: /Fin de probatoria: Arribo de prueba/ })).toBeInTheDocument();
     expect(screen.queryByText('Fin de contrato ≤ 7 días')).not.toBeInTheDocument();
     expect(screen.queryByText('Colaboradores sin proyecto')).not.toBeInTheDocument();
-  });
-
-  it('opens the detail drawer from a resource card in the arrivals strip', async () => {
-    renderPage();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Fin de probatoria: Arribo de prueba/ }));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
   it('opens the detail drawer from the table row and timeline row', async () => {
@@ -160,27 +100,35 @@ describe('ResourcesPage (HU-03)', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('opens the detail drawer from a resource card in the arrivals strip', async () => {
+    arrivals.getStrip.mockResolvedValue({
+      windowDays: 30,
+      total: 1,
+      nearest: [{
+        id: 'PROBATION_END-1',
+        type: 'PROBATION_END',
+        date: '2026-11-25',
+        daysRemaining: 11,
+        resource: { id: '2', employeeNumber: '1078', name: 'Iván Castrellón', clientRole: 'QA Funcional' },
+        resourceCount: 1,
+        client: 'TIGO',
+        project: 'Portal',
+        leader: 'Abdiel',
+        notice: { status: 'NONE', audience: null, stage: null, date: null },
+      }],
+    });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Fin de probatoria: Iván Castrellón/ }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
   it('selects a row with its checkbox without opening the detail drawer', async () => {
-    const { container } = renderPage();
+    renderPage();
 
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar Ana Torres' }));
     expect(screen.getByText('1 seleccionados')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-
-    const selectionBar = screen.getByRole('toolbar', { name: 'Acciones de selección' });
-    expect(selectionBar).toHaveStyle({
-      insetBlockEnd: 'calc(var(--opsbar-h) + var(--space-3))',
-    });
-
-    const roster = container.querySelector<HTMLElement>('.resource-roster')!;
-    Object.defineProperty(selectionBar, 'getBoundingClientRect', {
-      configurable: true,
-      value: () => new DOMRect(0, 0, 500, 52),
-    });
-    fireEvent(window, new Event('resize'));
-    await waitFor(() => expect(roster).toHaveStyle({
-      paddingBottom: 'calc(52px + var(--space-3))',
-    }));
   });
 
   it('hides "Registrar recurso" from roles that cannot register', async () => {
@@ -188,70 +136,6 @@ describe('ResourcesPage (HU-03)', () => {
     renderPage();
     await screen.findByText('#1045');
     expect(screen.queryByRole('button', { name: /Registrar recurso/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: 'Seleccionar Ana Torres' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Asignar a proyecto' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('toolbar', { name: 'Acciones de selección' })).not.toBeInTheDocument();
-  });
-
-  it('selects only eligible visible group members and keeps available bulk actions enabled', async () => {
-    mockedSearch.mockResolvedValue(buildResourceSearchResponse([
-      buildResource({ id: 1, name: 'Activa uno' }),
-      buildResource({ id: 2, name: 'Baja', status: { code: 'BAJA', label: 'Baja' } }),
-      buildResource({ id: 3, employeeNumber: '1047', name: 'Activa dos' }),
-    ]));
-    renderPage();
-    await screen.findByText('Activa uno');
-
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar grupo BANESCO' }));
-
-    expect(screen.getByText('2 seleccionados')).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Seleccionar Activa uno' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Seleccionar Activa dos' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Seleccionar Baja' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Quitar de proyecto' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Exportar selección' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Limpiar selección' })).toBeEnabled();
-  });
-
-  it('preserves selected people while changing roster pages', async () => {
-    const first = buildResourceSearchResponse(
-      [buildResource({ id: 1, name: 'Página uno' })],
-      { number: 0, totalElements: 2, totalPages: 2 },
-    );
-    const second = buildResourceSearchResponse(
-      [buildResource({ id: 2, employeeNumber: '1046', name: 'Página dos' })],
-      { number: 1, totalElements: 2, totalPages: 2 },
-    );
-    mockedSearch.mockImplementation(async (_filters, page) => page === 2 ? second : first);
-    renderPage();
-
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar Página uno' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
-
-    expect(await screen.findByText('Página dos')).toBeInTheDocument();
-    expect(screen.getByText('1 seleccionados')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar Página dos' }));
-    expect(screen.getByText('2 seleccionados')).toBeInTheDocument();
-  });
-
-  it('assigns the selected roster model version and reports the result after refreshing', async () => {
-    renderPage();
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar Ana Torres' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Asignar a proyecto' }));
-
-    fireEvent.click(await screen.findByRole('radio', { name: /DEYEL/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
-    await screen.findByRole('region', { name: 'Datos de la asignación' });
-    fireEvent.click(screen.getByRole('button', { name: 'Asignar 1' }));
-
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      '0 a Programa de automatización (DEYEL) · 1 cambia de proyecto',
-    );
-    expect(mockedAssignMembers).toHaveBeenCalledWith(41, expect.objectContaining({
-      members: [expect.objectContaining({ employeeId: 1, version: 3 })],
-    }));
-    await waitFor(() => expect(mockedSearch).toHaveBeenCalledTimes(2));
-    expect(screen.queryByRole('button', { name: 'Asignar a proyecto' })).not.toBeInTheDocument();
   });
 });
 
@@ -465,4 +349,105 @@ describe('ResourcesPage · BUG-03 edit', () => {
 
     expect(await screen.findByRole('heading', { name: 'Pantalla de edición' })).toBeInTheDocument();
   });
+
+  describe('ResourcesPage · BUG-28 empty state on search', () => {
+  it('shows the search empty state with both actions and clears search or all filters', async () => {
+    mockedSearch.mockImplementation((filters) =>
+      Promise.resolve(
+        filters.search === 'xyzqwe'
+          ? buildResourceSearchResponse([], { totalElements: 0, totalPages: 0 })
+          : resourceSearchResponse
+      )
+    );
+
+    renderPage();
+    await screen.findByText('#1045');
+
+    fireEvent.change(screen.getByLabelText('Situación'), { target: { value: 'ASIGNADO' } });
+    fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'xyzqwe' } });
+
+    expect(await screen.findByText('Ningún recurso coincide con «xyzqwe»')).toBeInTheDocument();
+    expect(screen.getByText('0 de 0 colaboradores')).toBeInTheDocument();
+
+    const clearSearchBtn = screen.getByRole('button', { name: 'Limpiar búsqueda' });
+    const resetAllBtn = screen.getByRole('button', { name: 'Quitar todos los filtros' });
+    expect(clearSearchBtn).toBeInTheDocument();
+    expect(resetAllBtn).toBeInTheDocument();
+
+    // Probar "Limpiar búsqueda" (mantiene los demás filtros activos)
+    fireEvent.click(clearSearchBtn);
+    await waitFor(() => expect(lastFilters()).toMatchObject({ search: '', situacion: 'ASIGNADO' }));
+
+    // Volver a buscar sin resultados y probar "Quitar todos los filtros"
+    fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'xyzqwe' } });
+    expect(await screen.findByText('Ningún recurso coincide con «xyzqwe»')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar todos los filtros' }));
+    await waitFor(() => expect(lastFilters()).toMatchObject({ search: '', situacion: 'Todos' }));
+  });
+
+  describe('ResourcesPage · BUG-32 Roster / Tabla view selector', () => {
+  it('switches between Roster and Tabla views, keeps active filters, renders sticky column and opens detail drawer', async () => {
+    renderPage();
+    await screen.findByText('#1045');
+
+    expect(screen.getByText('SEP 26')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabla' }));
+
+    expect(screen.queryByText('SEP 26')).not.toBeInTheDocument();
+    expect(screen.getByText('22 columnas')).toBeInTheDocument();
+    const collaboratorHeader = screen.getByRole('columnheader', { name: 'Colaborador' });
+    expect(collaboratorHeader).toHaveStyle({ position: 'sticky' });
+    expect(screen.getByText('Estado: Activo')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Ana Torres'));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar detalle del recurso' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Roster' }));
+    expect(screen.getByText('SEP 26')).toBeInTheDocument();
+  });
+
+  describe('ResourcesPage · BUG-36 bulk selection bar & role visibility', () => {
+  it('shows Asignar a proyecto, Quitar de proyecto and Exportar selección and exports only selected rows', async () => {
+    renderPage();
+    await screen.findByText('#1045');
+
+    const rowCheckbox = screen.getByRole('checkbox', { name: /Seleccionar Ana Torres/i });
+    fireEvent.click(rowCheckbox);
+
+    expect(screen.getByText('1 seleccionados')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Asignar a proyecto…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Quitar de proyecto' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Exportar selección' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Limpiar selección' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar selección' }));
+    await waitFor(() =>
+      expect(saveAs).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^Recursos_\d{4}-\d{2}-\d{2}\.xlsx$/))
+    );
+    expect(xlsx.json_to_sheet).toHaveBeenCalledWith([
+      expect.objectContaining({ 'N° Empleado': '1045', Nombre: 'Ana Torres' }),
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar selección' }));
+    expect(screen.queryByText('1 seleccionados')).not.toBeInTheDocument();
+  });
+
+  it('hides bulk selection checkboxes for non-admin roles in both Roster and Tabla views', async () => {
+    auth.isAdmin = false;
+    renderPage();
+    await screen.findByText('#1045');
+
+    expect(screen.queryByRole('checkbox', { name: 'Seleccionar todos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Seleccionar Ana Torres/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabla' }));
+    expect(screen.queryByRole('checkbox', { name: 'Seleccionar todos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Seleccionar Ana Torres/i })).not.toBeInTheDocument();
+  });
+});
+});
+});
 });

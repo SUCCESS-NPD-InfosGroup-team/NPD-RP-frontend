@@ -1,4 +1,5 @@
 import { RotateCcw, UserRoundPlus } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { Chip } from '../ui/Chip'
 import { Button } from '../ui/Button'
 import type { Project } from '../../services/projects.types'
@@ -8,6 +9,8 @@ interface ProjectsTableProps {
   projects: Project[]
   highlightedProjectId?: string
   canManageProjects?: boolean
+  onReactivate?: (projectId: string) => Promise<void>
+  reactivatingProjectId?: string
 }
 
 function contractEndCell(remaining: number | null | undefined, contractEnd: string | null) {
@@ -20,6 +23,8 @@ export function ProjectsTable({
   projects,
   highlightedProjectId,
   canManageProjects = false,
+  onReactivate,
+  reactivatingProjectId,
 }: Readonly<ProjectsTableProps>) {
   return (
     <div className="projects-page__table" role="table" aria-label="Proyectos por cliente">
@@ -51,10 +56,13 @@ export function ProjectsTable({
                 key={project.id}
                 role="row"
               >
-                <strong className="projects-page__project-name">
+                <Link
+                  className="projects-page__project-name projects-page__project-link"
+                  to={`/proyectos/${encodeURIComponent(project.id)}`}
+                >
                   {project.name}
                   {!project.active && <Chip>Inactivo</Chip>}
-                </strong>
+                </Link>
                 <span>
                   {project.teamSize
                     ? <strong>{project.teamSize}</strong>
@@ -75,15 +83,20 @@ export function ProjectsTable({
                       variant="ghost"
                       className="projects-page__row-action"
                       icon={project.active ? <UserRoundPlus /> : <RotateCcw />}
-                      disabled
+                      disabled={project.active || !onReactivate || reactivatingProjectId !== undefined}
+                      onClick={() => {
+                        if (!project.active && onReactivate) void onReactivate(project.id)
+                      }}
                       title={project.active
                         ? 'La asignación estará disponible cuando exista el endpoint del backend.'
-                        : 'La reactivación estará disponible cuando exista el endpoint del backend.'}
+                        : onReactivate ? 'Reactivar proyecto.' : 'Disponible próximamente'}
                       aria-label={project.active
                         ? `Agregar colaboradores a ${project.name} (no disponible todavía)`
-                        : `Reactivar ${project.name} (no disponible todavía)`}
+                        : `Reactivar ${project.name}`}
                     >
-                      {project.active ? 'Agregar colaboradores' : 'Reactivar'}
+                      {project.active
+                        ? 'Agregar colaboradores'
+                        : reactivatingProjectId === project.id ? 'Reactivando…' : 'Reactivar'}
                     </Button>
                   )}
                 </span>
