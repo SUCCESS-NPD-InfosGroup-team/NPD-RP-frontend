@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button'
 import { Chip, type ChipTone } from '../../components/ui/Chip'
 import { Paginador } from '../../components/ui/Paginador'
 import { roleName, UsersApiError, usersApi } from '../../services/users'
+import { setUnauthorizedRedirectSuppressed } from '../../services/api'
 import { EditUserModal } from './EditUserModal'
 import type {
   CreateUserField,
@@ -19,8 +20,7 @@ import './UsuariosPage.css'
 const PAGE_SIZE = 25
 const FULL_NAME_MAX = 150
 const EMAIL_MAX = 254
-const SELF_ROLE_CHANGE_NOTICE = 'npd.user-role-change-notice'
-const SELF_USER_DELETE_NOTICE = 'npd.user-delete-notice'
+const SESSION_NOTICE_TIMEOUT_MS = 5000
 
 const STATE_LABELS: Record<UserState, { label: string; tone: ChipTone }> = {
   PENDING: { label: 'Pendiente', tone: 'warn' },
@@ -71,7 +71,7 @@ export function UsuariosPage() {
 }
 
 function UsersAdministration() {
-  const { user: currentUser } = useAuth()
+  const { user: currentUser, logout, logoutInProgress } = useAuth()
   const [page, setPage] = useState(0)
   const [reloadKey, setReloadKey] = useState(0)
   const [data, setData] = useState<Page<User> | null>(null)
@@ -83,12 +83,34 @@ function UsersAdministration() {
   const [rolesError, setRolesError] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<User | null>(null)
-  const [notice, setNotice] = useState(() => takeSelfAccessNotice())
+  const [notice, setNotice] = useState('')
+  const [sessionEndedNotice, setSessionEndedNotice] = useState('')
   const [roleNotice, setRoleNotice] = useState<{ fullName: string; role: string; employeeId: number; collaborators: number } | null>(null)
   const createUserButtonRef = useRef<HTMLButtonElement>(null)
+  const sessionNoticeButtonRef = useRef<HTMLButtonElement>(null)
+  const sessionLogoutStartedRef = useRef(false)
   const restoreFocusRef = useRef(false)
   const editButtonRefs = useRef(new Map<number, HTMLButtonElement>())
   const restoreEditFocusId = useRef<number | null>(null)
+
+  const finishSession = useCallback(() => {
+    if (sessionLogoutStartedRef.current) return
+    sessionLogoutStartedRef.current = true
+    void logout().finally(() => {
+      setSessionEndedNotice('')
+      setUnauthorizedRedirectSuppressed(false)
+    })
+  }, [logout])
+
+  useEffect(() => {
+    if (!sessionEndedNotice) return
+    sessionNoticeButtonRef.current?.focus()
+    const timeoutId = window.setTimeout(finishSession, SESSION_NOTICE_TIMEOUT_MS)
+    return () => {
+      window.clearTimeout(timeoutId)
+      setUnauthorizedRedirectSuppressed(false)
+    }
+  }, [finishSession, sessionEndedNotice])
 
   useEffect(() => {
     if (!drawerOpen && restoreFocusRef.current) {
@@ -207,6 +229,34 @@ function UsersAdministration() {
         <button className="users-page__tab users-page__tab--active" type="button" role="tab" aria-selected="true">Usuarios {total}</button>
         <button className="users-page__tab" type="button" role="tab" aria-selected="false" disabled>Matriz de permisos</button>
       </div>
+      {sessionEndedNotice && (
+        <div className="users-session-overlay">
+          <section
+            className="users-edit users-session-notice"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="users-session-notice-title"
+          >
+            <header className="users-edit__header">
+              <div className="users-edit__heading">
+                <h2 id="users-session-notice-title">Sesión terminada</h2>
+              </div>
+            </header>
+            <div className="users-session-notice__body">
+              <p>{sessionEndedNotice}</p>
+            </div>
+            <footer className="users-edit__footer">
+              <Button
+                ref={sessionNoticeButtonRef}
+                onClick={finishSession}
+                disabled={logoutInProgress}
+              >
+                Entendido
+              </Button>
+            </footer>
+          </section>
+        </div>
+      )}
       <div className="users-page__workspace">
         <div className="users-page__list">
           {userListContent}
@@ -235,13 +285,15 @@ function UsersAdministration() {
             const isCurrentUser = Boolean(currentUser.email)
               && currentUser.email?.toLowerCase() === deleted.email.toLowerCase()
             if (isCurrentUser) {
-              sessionStorage.setItem(
-                SELF_USER_DELETE_NOTICE,
+              setUnauthorizedRedirectSuppressed(true)
+              setSessionEndedNotice(
                 'Tu cuenta se eliminó de la plataforma. La sesión terminó; inicia sesión con otra cuenta para continuar.',
               )
+              setNotice('')
+              setRoleNotice(null)
             }
             setEditingUser(null)
-            setNotice(`${deleted.fullName} se eliminó de la plataforma. Queda en la auditoría.`)
+            if (!isCurrentUser) setNotice(`${deleted.fullName} se eliminó de la plataforma. Queda en la auditoría.`)
             setPage(0)
             setReloadKey((key) => key + 1)
           }}
@@ -257,10 +309,12 @@ function UsersAdministration() {
               const isCurrentUser = Boolean(currentUser.email)
                 && currentUser.email?.toLowerCase() === previous.email.toLowerCase()
               if (isCurrentUser) {
-                sessionStorage.setItem(
-                  SELF_ROLE_CHANGE_NOTICE,
+                setUnauthorizedRedirectSuppressed(true)
+                setSessionEndedNotice(
                   `Tu rol cambió a ${roleName(roles, updated.role)}. Tu sesión se cerró por seguridad; inicia sesión nuevamente para continuar.`,
                 )
+                setNotice('')
+                setRoleNotice(null)
               } else if (previous.role === 'npd-leader' && updated.role !== 'npd-leader') {
                 const employee = updated.employee ?? previous.employee
                 if (employee) {
@@ -546,14 +600,4 @@ function isValidEmail(email: string): boolean {
 
 function getInitials(name: string): string {
   return name.split(' ').filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
-}
-
-function takeSelfAccessNotice(): string {
-  for (const key of [SELF_USER_DELETE_NOTICE, SELF_ROLE_CHANGE_NOTICE]) {
-    const message = sessionStorage.getItem(key)
-    if (!message) continue
-    sessionStorage.removeItem(key)
-    return message
-  }
-  return ''
 }

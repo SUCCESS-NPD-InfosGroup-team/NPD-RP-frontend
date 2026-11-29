@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatCreatedAt, formatLastAccess, UsuariosPage } from './UsuariosPage'
 import { MOCK_ROLES, UsersApiError } from '../../services/users'
+import { setUnauthorizedRedirectSuppressed } from '../../services/api'
 import type { Page, Problem, User } from '../../services/users.types'
 
 const mockedApi = vi.hoisted(() => ({
@@ -16,6 +17,8 @@ const mockedApi = vi.hoisted(() => ({
 const authState = vi.hoisted(() => ({
   roles: ['operations-administrator'],
   user: { username: 'maria', fullName: 'María', email: 'maria.perez@infosgroup.com' },
+  logout: vi.fn().mockResolvedValue(undefined),
+  logoutInProgress: false,
 }))
 
 vi.mock('../../context/AuthContext', () => ({
@@ -55,7 +58,10 @@ function fillForm(fullName = 'Nueva persona', email = 'nueva@infosgroup.com') {
 describe('UsuariosPage', () => {
   beforeEach(() => {
     sessionStorage.clear()
+    setUnauthorizedRedirectSuppressed(false)
     authState.roles = ['operations-administrator']
+    authState.logout.mockReset().mockResolvedValue(undefined)
+    authState.logoutInProgress = false
     mockedApi.listRoles.mockReset().mockResolvedValue(MOCK_ROLES)
     mockedApi.listUsers.mockReset().mockResolvedValue(page(users))
     mockedApi.getUser.mockReset().mockImplementation((id: number) => Promise.resolve(users.find((item) => item.id === id) ?? users[0]))
@@ -65,6 +71,11 @@ describe('UsuariosPage', () => {
     })
     mockedApi.updateUser.mockReset()
     mockedApi.deleteUser.mockReset().mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    setUnauthorizedRedirectSuppressed(false)
   })
 
   it.each([['guest'], ['npd-leader'], ['customer-success']])(
@@ -164,21 +175,38 @@ describe('UsuariosPage', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent('Ana María Ríos se eliminó de la plataforma. Queda en la auditoría.')
     await waitFor(() => expect(mockedApi.listUsers).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('dialog', { name: 'Sesión terminada' })).not.toBeInTheDocument()
+    expect(authState.logout).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.queryByText('Ana María Ríos')).not.toBeInTheDocument()
   })
 
-  it('stores a login message when the administrator deletes their own account', async () => {
+  it('shows a blocking session-ended dialog instead of the normal deletion notice when the administrator deletes their own account', async () => {
     await renderLoaded()
     fireEvent.click(screen.getByRole('button', { name: 'Editar María Pérez' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Eliminar usuario' }))
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('María Pérez se eliminó de la plataforma. Queda en la auditoría.')
-    expect(sessionStorage.getItem('npd.user-delete-notice')).toBe(
-      'Tu cuenta se eliminó de la plataforma. La sesión terminó; inicia sesión con otra cuenta para continuar.',
-    )
+    const dialog = await screen.findByRole('dialog', { name: 'Sesión terminada' })
+    expect(dialog).toHaveTextContent('Tu cuenta se eliminó de la plataforma. La sesión terminó; inicia sesión con otra cuenta para continuar.')
+    expect(screen.queryByText('María Pérez se eliminó de la plataforma. Queda en la auditoría.')).not.toBeInTheDocument()
     await waitFor(() => expect(mockedApi.listUsers).toHaveBeenCalledTimes(2))
+    expect(sessionStorage.getItem('npd.user-delete-notice')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Entendido' }))
+    await waitFor(() => expect(authState.logout).toHaveBeenCalledOnce())
+  })
+
+  it('ends the session automatically after the session-ended dialog has been shown for a few seconds', async () => {
+    await renderLoaded()
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar María Pérez' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+    await act(async () => { await Promise.resolve() })
+
+    expect(screen.getByRole('dialog', { name: 'Sesión terminada' })).toBeInTheDocument()
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(authState.logout).toHaveBeenCalledOnce()
   })
 
   it('shows the changed-role notice with the linked employee and collaborator count', async () => {
@@ -200,30 +228,20 @@ describe('UsuariosPage', () => {
     expect(collaboratorsLink).toHaveAttribute('title', 'Registro de empleado 18')
   })
 
-  it('stores a clear login message when the administrator changes their own role', async () => {
+  it('shows a blocking session-ended dialog when the administrator changes their own role', async () => {
     mockedApi.updateUser.mockResolvedValueOnce({ ...users[1], role: 'guest', version: 2 })
     await renderLoaded()
     fireEvent.click(screen.getByRole('button', { name: 'Editar María Pérez' }))
     fireEvent.change(await screen.findByLabelText('Rol *'), { target: { value: 'guest' } })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
 
-    await waitFor(() => expect(sessionStorage.getItem('npd.user-role-change-notice')).toContain('Tu rol cambió a Invitado'))
-    expect(sessionStorage.getItem('npd.user-role-change-notice')).toContain('Tu sesión se cerró por seguridad')
-  })
-
-  it('shows and consumes the own-role message after returning from login', async () => {
-    sessionStorage.setItem('npd.user-role-change-notice', 'Tu rol cambió. Inicia sesión para continuar.')
-    await renderLoaded()
-    expect(screen.getByText('Tu rol cambió. Inicia sesión para continuar.')).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog', { name: 'Sesión terminada' })
+    expect(dialog).toHaveTextContent('Tu rol cambió a Invitado.')
+    expect(dialog).toHaveTextContent('Tu sesión se cerró por seguridad')
+    expect(screen.queryByText('Rol cambiado: María Pérez ahora es Invitado.')).not.toBeInTheDocument()
     expect(sessionStorage.getItem('npd.user-role-change-notice')).toBeNull()
-  })
-
-  it('shows and consumes the own-deletion login message after returning from login', async () => {
-    sessionStorage.setItem('npd.user-delete-notice', 'Tu cuenta se eliminó. Inicia sesión con otra cuenta.')
-    await renderLoaded()
-
-    expect(screen.getByText('Tu cuenta se eliminó. Inicia sesión con otra cuenta.')).toBeInTheDocument()
-    expect(sessionStorage.getItem('npd.user-delete-notice')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Entendido' }))
+    await waitFor(() => expect(authState.logout).toHaveBeenCalledOnce())
   })
 
   it('shows the role code when the roles could not be loaded', async () => {
