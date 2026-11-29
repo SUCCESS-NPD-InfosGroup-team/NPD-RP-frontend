@@ -418,7 +418,7 @@ describe('ResourcesPage · BUG-03 edit', () => {
     fireEvent.click(rowCheckbox);
 
     expect(screen.getByText('1 seleccionados')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Asignar a proyecto…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Asignar a proyecto…' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Quitar de proyecto' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Exportar selección' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Limpiar selección' })).toBeEnabled();

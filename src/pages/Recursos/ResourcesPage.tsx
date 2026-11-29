@@ -1111,7 +1111,7 @@ useEffect(() => {
             onClick={() => setAssignmentPanelOpen(true)}
             style={{ height: 34, padding: '0 14px', border: 'none', background: C.primary, color: 'white', borderRadius: 4, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
           >
-            Asignar a proyecto
+            Asignar a proyecto…
           </button>
           <button
             type="button"
