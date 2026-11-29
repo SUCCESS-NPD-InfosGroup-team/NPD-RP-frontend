@@ -24,6 +24,10 @@
   width: min(680px, 100%);
 }
 
+.users-edit--delete-confirmation {
+  width: min(560px, 100%);
+}
+
 .users-edit__header {
   display: flex;
   flex: 0 0 auto;
@@ -199,10 +203,101 @@
   line-height: 20px;
 }
 
-.users-edit__reserved-space {
-  height: 104px;
-  flex: 0 0 auto;
+.users-edit__delete-zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   border-top: var(--border-width) solid var(--border-default);
+  margin-top: 20px;
+  padding-top: 14px;
+}
+
+.users-edit__delete-zone h3 {
+  margin: 0 0 3px;
+  color: var(--text-primary);
+  font-size: var(--fs-tag);
+  font-weight: 700;
+}
+
+.users-edit__delete-zone p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-tag);
+  line-height: 1.4;
+}
+
+.users-edit__delete-zone p + p {
+  margin-top: 2px;
+  font-weight: 600;
+}
+
+.users-delete__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 10px;
+}
+
+.users-delete__header h2 {
+  margin: 0;
+  font: 700 18px / 1.2 var(--font-display);
+}
+
+.users-delete__body {
+  padding: 0 20px 12px;
+}
+
+.users-delete__body > p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-tag);
+  line-height: 1.45;
+}
+
+.users-delete__warning {
+  display: flex;
+  gap: 4px;
+  margin-top: 12px;
+  border-radius: var(--radius);
+  padding: 9px 12px;
+  background: var(--surface-error);
+  color: var(--state-danger);
+  font-size: var(--fs-tag);
+  line-height: 1.45;
+}
+
+.users-delete__warning strong {
+  flex: 0 0 auto;
+}
+
+.users-delete__body .users-edit__error {
+  margin-top: 12px;
+}
+
+.users-delete__body > .users-delete__audit {
+  margin-top: 10px;
+  font-size: var(--fs-tag);
+}
+
+.users-delete__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: var(--border-width) solid var(--border-default);
+  padding: 12px 20px;
+}
+
+.users-delete__footer > div {
+  display: flex;
+  gap: 8px;
+}
+
+.users-delete__footer .ui-button--primary {
+  border-color: var(--state-danger);
+  background: var(--state-danger);
 }
 
 .users-edit__state {
@@ -374,6 +469,15 @@
   }
 
   .users-edit__footer--employee {
+    flex-wrap: wrap;
+  }
+
+  .users-edit__delete-zone {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .users-delete__warning {
     flex-wrap: wrap;
   }
 }

@@ -8,6 +8,7 @@ import { EditUserModal } from './EditUserModal'
 const mockedUsersApi = vi.hoisted(() => ({
   getUser: vi.fn(),
   updateUser: vi.fn(),
+  deleteUser: vi.fn(),
 }))
 
 const mockedResourcesApi = vi.hoisted(() => ({
@@ -89,8 +90,8 @@ function problem(overrides: Partial<Problem>): UsersApiError {
   })
 }
 
-function renderModal(target = user, onUpdated = vi.fn()) {
-  render(<EditUserModal user={target} roles={MOCK_ROLES} onClose={vi.fn()} onUpdated={onUpdated} />)
+function renderModal(target = user, onUpdated = vi.fn(), onDeleted = vi.fn()) {
+  render(<EditUserModal user={target} roles={MOCK_ROLES} onClose={vi.fn()} onUpdated={onUpdated} onDeleted={onDeleted} />)
   return onUpdated
 }
 
@@ -108,6 +109,7 @@ describe('EditUserModal', () => {
   beforeEach(() => {
     mockedUsersApi.getUser.mockReset()
     mockedUsersApi.updateUser.mockReset().mockResolvedValue({ ...user, fullName: 'Ana Ríos', version: 4 })
+    mockedUsersApi.deleteUser.mockReset().mockResolvedValue(undefined)
     mockedResourcesApi.getCatalogs.mockReset().mockResolvedValue(catalogs)
     mockedResourcesApi.getResource.mockReset().mockResolvedValue(linkedResource)
   })
@@ -125,6 +127,95 @@ describe('EditUserModal', () => {
       fullName: 'Ana Ríos',
       role: 'guest',
     })
+  })
+
+  it('shows the irreversible deletion confirmation and returns to editing', async () => {
+    renderModal()
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+
+    expect(screen.getByRole('heading', { name: '¿Eliminar a Ana María Ríos?' })).toBeInTheDocument()
+    expect(screen.getByText('Su usuario se borra de la base de datos y sus sesiones se cierran al instante: ya no podrá entrar a la plataforma.')).toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent('No se puede deshacer. Si necesita volver a entrar, tendrás que crear su usuario de nuevo.')
+    expect(screen.getByText('La auditoría conserva lo que hizo, con su nombre y correo.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Eliminar usuario' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }))
+    expect(screen.getByLabelText('Nombre completo *')).toBeInTheDocument()
+  })
+
+  it('explains that deleting an NPD Lead keeps their employee record in Recursos', async () => {
+    renderModal({ ...user, role: 'npd-leader', employee: { id: 8, employeeNumber: '1008', status: 'ACTIVO', collaborators: 0 } })
+    expect(screen.getByText('Su registro de empleado se conserva en Recursos.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+    expect(screen.getByText(/Solo se elimina su usuario: su registro de empleado sigue en Recursos y lo puedes seguir eligiendo como líder NPD\./)).toBeInTheDocument()
+  })
+
+  it('deletes with the current version and treats an already deleted user as success', async () => {
+    const onDeleted = vi.fn()
+    mockedUsersApi.deleteUser.mockRejectedValueOnce(problem({ status: 404, code: 'NOT_FOUND' }))
+    renderModal(user, vi.fn(), onDeleted)
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(user))
+    expect(mockedUsersApi.deleteUser).toHaveBeenCalledWith(user.id, user.version)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('disables confirmation actions while deleting and allows retry after a 503', async () => {
+    let rejectDelete: ((cause: unknown) => void) | undefined
+    mockedUsersApi.deleteUser
+      .mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { rejectDelete = reject }))
+      .mockResolvedValueOnce(undefined)
+    const unavailable = problem({
+        status: 503,
+        code: 'IDENTITY_PROVIDER_UNAVAILABLE',
+        title: 'Servicio no disponible',
+        detail: 'No se pudo borrar la cuenta.',
+      })
+    renderModal()
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+
+    const deletingButton = screen.getByRole('button', { name: 'Eliminando…' })
+    expect(deletingButton).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled()
+    rejectDelete?.(unavailable)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se eliminó nada. Puedes reintentar.')
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(mockedUsersApi.deleteUser).toHaveBeenCalledTimes(2))
+  })
+
+  it('reloads the latest version after a delete conflict and warns before retrying', async () => {
+    mockedUsersApi.deleteUser.mockRejectedValueOnce(problem({
+      status: 409,
+      code: 'CONCURRENT_MODIFICATION',
+      currentVersion: 4,
+    }))
+    mockedUsersApi.getUser.mockResolvedValueOnce({ ...user, version: 4 })
+    renderModal()
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Recargamos la versión más reciente')
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+    await waitFor(() => expect(mockedUsersApi.deleteUser).toHaveBeenLastCalledWith(user.id, 4))
+  })
+
+  it('explains that the last operations administrator cannot be deleted', async () => {
+    mockedUsersApi.deleteUser.mockRejectedValueOnce(problem({
+      status: 409,
+      code: 'LAST_OPERATIONS_ADMINISTRATOR',
+      title: 'No se pudo eliminar',
+      detail: 'Esta cuenta es la última.',
+    }))
+    renderModal({ ...user, role: 'operations-administrator' })
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar usuario' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se puede eliminar al último administrador de operaciones.')
   })
 
   it('asks for the NPD employee fields and validates them with resource form rules', async () => {

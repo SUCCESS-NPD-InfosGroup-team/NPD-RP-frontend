@@ -112,7 +112,9 @@ describe('users HTTP API', () => {
   })
 
   it.each([
-    ['400 VALIDATION_FAILED', 400, 'VALIDATION_FAILED', {}],
+    ['400 VALIDATION_FAILED', 400, 'VALIDATION_FAILED', {
+      errors: [{ field: 'version', code: 'REQUIRED', message: 'La versión es obligatoria.' }],
+    }],
     ['404 NOT_FOUND', 404, 'NOT_FOUND', {}],
     ['409 CONCURRENT_MODIFICATION', 409, 'CONCURRENT_MODIFICATION', { currentVersion: 4 }],
     ['409 LAST_OPERATIONS_ADMINISTRATOR', 409, 'LAST_OPERATIONS_ADMINISTRATOR', {}],

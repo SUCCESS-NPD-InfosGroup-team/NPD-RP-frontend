@@ -231,6 +231,11 @@ function UsersAdministration() {
           user={editingUser}
           roles={roles}
           onClose={() => setEditingUser(null)}
+          onDeleted={() => {
+            setEditingUser(null)
+            setPage(0)
+            setReloadKey((key) => key + 1)
+          }}
           onUpdated={(updated, previous) => {
             setEditingUser(null)
             const roleChanged = updated.role !== previous.role
