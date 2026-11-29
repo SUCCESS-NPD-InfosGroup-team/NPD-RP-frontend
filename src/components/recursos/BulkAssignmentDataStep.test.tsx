@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useEffect } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useBulkAssign } from '../../hooks/useBulkAssign'
@@ -15,13 +15,20 @@ vi.mock('../../services/bulkAssignment.api', () => ({
   BulkAssignmentApiError: class BulkAssignmentApiError extends Error {
     readonly status: number
     readonly code: string
-    readonly problem?: { code: string; members?: Array<{ currentVersion: number; updatedBy: string; updatedAt: string; employeeId?: number }> }
-
-    constructor(status: number, problem?: { code: string; members?: Array<{
+    readonly problem?: { code: string; members?: Array<{
+      employeeId: number
+      index: number
       currentVersion: number
       updatedBy: string
       updatedAt: string
-      employeeId?: number
+    }> }
+
+    constructor(status: number, problem?: { code: string; members?: Array<{
+      employeeId: number
+      index: number
+      currentVersion: number
+      updatedBy: string
+      updatedAt: string
     }> }) {
       super('No se pudo completar la asignación.')
       this.status = status
@@ -49,14 +56,13 @@ const assignMembers = vi.mocked(bulkAssignmentApi.assignMembers)
 const loadResource = vi.fn<(employeeId: number) => Promise<ResourceResponse>>()
 const result: BulkAssignmentResponse = {
   project: { id: 51, name: 'Copa Airlines - Comercial' },
-  client: { id: 4, name: 'COPA' },
   assigned: 1,
   added: 0,
   moved: 1,
   members: [],
 }
 
-function Harness() {
+function Harness({ withoutVersion = false }: { withoutVersion?: boolean } = {}) {
   const assignment = useBulkAssign({ assignMembers, loadResource })
   const { togglePerson, chooseProject } = assignment
 
@@ -66,7 +72,7 @@ function Harness() {
       employeeNumber: '1045',
       name: 'Ana Torres',
       statusCode: 'ACTIVO',
-      version: 3,
+      ...(withoutVersion ? {} : { version: 3 }),
       leaderId: 755,
       clientRoleName: 'QA Funcional',
       currentClientName: 'BANESCO',
@@ -79,7 +85,7 @@ function Harness() {
       teamSize: 2,
       contractEndDate: '2027-12-31',
     })
-  }, [chooseProject, togglePerson])
+  }, [chooseProject, togglePerson, withoutVersion])
 
   return (
     <>
@@ -169,6 +175,7 @@ describe('BulkAssignmentDataStep', () => {
       code: 'CONCURRENT_MODIFICATION',
       members: [{
         employeeId: 890,
+        index: 0,
         currentVersion: 4,
         updatedBy: 'mrodriguez',
         updatedAt: '2026-10-07T09:12:00Z',
@@ -191,10 +198,12 @@ describe('BulkAssignmentDataStep', () => {
     }))
   })
 
-  it('shows unidentified conflict metadata without marking rows and reloads all selected resources', async () => {
+  it('marks a conflict row using its employeeId and reloads the affected resource', async () => {
     assignMembers.mockRejectedValueOnce(new BulkAssignmentApiError(409, {
       code: 'CONCURRENT_MODIFICATION',
       members: [{
+        employeeId: 890,
+        index: 0,
         currentVersion: 4,
         updatedBy: 'mrodriguez',
         updatedAt: '2026-10-07T09:12:00Z',
@@ -204,14 +213,24 @@ describe('BulkAssignmentDataStep', () => {
     await waitFor(() => expect(screen.getAllByRole('option', { name: 'María Pérez' })).toHaveLength(2))
 
     fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
-    const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('No se marcaron filas')
-    expect(alert).toHaveTextContent('mrodriguez')
-    expect(alert).toHaveTextContent('versión actual 4')
-    expect(screen.getByRole('row', { name: /Ana Torres/ })).not.toHaveClass('is-conflict')
-    fireEvent.click(within(alert).getByRole('button', { name: 'Recargar registro' }))
+    expect(await screen.findByText(/Modificado por mrodriguez/)).toBeInTheDocument()
+    expect(screen.getByText(/versión actual 4/)).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /Ana Torres/ })).toHaveClass('is-conflict')
+    fireEvent.click(screen.getByRole('button', { name: 'Recargar registro de Ana Torres' }))
 
-    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('row', { name: /Ana Torres/ })).not.toHaveClass('is-conflict'))
     expect(loadResource).toHaveBeenCalledWith(890)
+  })
+
+  it('shows selected resources without versions in step 2 and never submits them', async () => {
+    render(<Harness withoutVersion />)
+    await waitFor(() => expect(screen.getAllByRole('option', { name: 'María Pérez' })).toHaveLength(2))
+
+    expect(screen.getByRole('row', { name: /Ana Torres/ })).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /Ana Torres/ })).toHaveTextContent('Falta la versión del recurso')
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+
+    expect(screen.getByText(/falta la versión del registro/)).toBeInTheDocument()
+    expect(assignMembers).not.toHaveBeenCalled()
   })
 })

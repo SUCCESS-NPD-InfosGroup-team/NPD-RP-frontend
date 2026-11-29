@@ -30,17 +30,26 @@ function isValidationError(value: unknown): value is BulkAssignmentValidationErr
   return isRecord(value)
     && typeof value.field === 'string'
     && typeof value.code === 'string'
-    && typeof value.message === 'string'
-    && (value.employeeId === undefined || typeof value.employeeId === 'number')
-    && (value.index === undefined || typeof value.index === 'number')
+    && (value.message === undefined || typeof value.message === 'string')
+    && ((value.employeeId === undefined && value.index === undefined)
+      || (typeof value.employeeId === 'number'
+        && Number.isSafeInteger(value.employeeId)
+        && typeof value.index === 'number'
+        && Number.isSafeInteger(value.index)
+        && value.index >= 0))
 }
 
 function isConflictMember(value: unknown): value is NonNullable<BulkAssignmentProblemDetails['members']>[number] {
   return isRecord(value)
+    && typeof value.employeeId === 'number'
+    && Number.isSafeInteger(value.employeeId)
+    && value.employeeId > 0
+    && typeof value.index === 'number'
+    && Number.isSafeInteger(value.index)
+    && value.index >= 0
     && typeof value.currentVersion === 'number'
     && typeof value.updatedBy === 'string'
     && typeof value.updatedAt === 'string'
-    && (value.employeeId === undefined || (typeof value.employeeId === 'number' && Number.isSafeInteger(value.employeeId)))
 }
 
 function parseProblemDetails(value: unknown): BulkAssignmentProblemDetails | undefined {

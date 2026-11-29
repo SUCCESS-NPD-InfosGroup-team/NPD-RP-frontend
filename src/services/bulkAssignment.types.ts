@@ -44,13 +44,12 @@ export interface BulkAssignmentMember extends BulkAssignmentValues {
 }
 
 export interface BulkAssignmentRequest {
-  defaults: BulkAssignmentDefaults
+  defaults?: BulkAssignmentDefaults
   members: BulkAssignmentMember[]
 }
 
 export interface BulkAssignmentResponse {
   project: { id: number; name: string }
-  client: { id: number; name: string }
   assigned: number
   added: number
   moved: number
@@ -67,18 +66,17 @@ export interface BulkAssignmentResponse {
 export interface BulkAssignmentValidationError {
   field: string
   code: string
-  message: string
+  message?: string
   employeeId?: number
   index?: number
 }
 
 export interface BulkAssignmentConflictMember {
-  /** pendiente de confirmar con backend (SCRUM-127) */
-  employeeId?: number
+  employeeId: number
+  index: number
   currentVersion: number
   updatedBy: string
   updatedAt: string
-  [key: string]: unknown
 }
 
 export interface BulkAssignmentProblemDetails {

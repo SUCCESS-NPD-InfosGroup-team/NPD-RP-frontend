@@ -14,7 +14,6 @@ const project: BulkAssignProject = {
 
 const response: BulkAssignmentResponse = {
   project: { id: 7, name: 'Core QA' },
-  client: { id: 3, name: 'Banco Mercantil' },
   assigned: 1,
   added: 1,
   moved: 0,
@@ -130,6 +129,13 @@ describe('useBulkAssign', () => {
     act(() => result.current.togglePerson(person(890, { version: undefined })))
     act(() => result.current.chooseProject(project))
 
+    expect(result.current.rows).toEqual([{
+      employeeId: 890,
+      employeeNumber: '890',
+      name: 'Persona 890',
+      leaderId: 755,
+      clientRoleName: 'QA Funcional',
+    }])
     await act(async () => result.current.submit())
 
     expect(assignMembers).not.toHaveBeenCalled()
@@ -182,7 +188,8 @@ describe('useBulkAssign', () => {
     await act(async () => result.current.submit())
 
     expect(result.current.errors.rows[890]?.[0]).toMatchObject({ field: 'leaderId', index: 0 })
-    expect(result.current.errors.rows[890]?.[0].message).toBe('Este campo es obligatorio.')
+    expect(result.current.errors.rows[890]?.[0].message)
+      .toBe('Selecciona un líder NPD para esta persona o en los valores para todos.')
     expect(result.current.errors.rows[744]).toBeUndefined()
     expect(result.current.errors.defaults[0]).toMatchObject({ field: 'defaults.endDate' })
     expect(result.current.submitError?.code).toBe('VALIDATION_FAILED')
@@ -200,7 +207,6 @@ describe('useBulkAssign', () => {
 
     expect(assignMembers).toHaveBeenCalledTimes(1)
     expect(assignMembers).toHaveBeenCalledWith(7, {
-      defaults: {},
       members: [{
         employeeId: 890,
         version: 2,
@@ -216,6 +222,8 @@ describe('useBulkAssign', () => {
     act(() => result.current.togglePerson(person(890)))
     act(() => result.current.chooseProject(project))
     const conflict = {
+      employeeId: 890,
+      index: 0,
       currentVersion: 3,
       updatedBy: 'María Pérez',
       updatedAt: '2026-10-07T09:12:00Z',
@@ -259,5 +267,89 @@ describe('useBulkAssign', () => {
     await act(async () => result.current.submit())
 
     expect(result.current.submitError?.message).toBe('El proyecto seleccionado ya no existe.')
+  })
+
+  it('maps every backend row validation code to a Spanish message without requiring server text', async () => {
+    const errors = [
+      ['employeeId', 'UNKNOWN_ID'],
+      ['employeeId', 'TERMINATED'],
+      ['employeeId', 'ALREADY_IN_PROJECT'],
+      ['employeeId', 'DUPLICATED'],
+      ['leaderId', 'REQUIRED'],
+      ['leaderId', 'UNKNOWN_ID'],
+      ['leaderId', 'INACTIVE_LEADER'],
+      ['leaderId', 'SELF_LEADER'],
+      ['leaderId', 'NOT_NPD_LEADER'],
+      ['clientRoleId', 'UNKNOWN_ID'],
+      ['clientRoleId', 'NOT_SPECIFIED_VALUE'],
+      ['equipmentId', 'UNKNOWN_ID'],
+      ['equipmentId', 'NOT_SPECIFIED_VALUE'],
+      ['endDate', 'REQUIRED'],
+      ['endDate', 'DATE_IN_PAST'],
+      ['endDate', 'CONFLICTING_VALUES'],
+      ['version', 'REQUIRED'],
+    ].map(([field, code]) => ({
+      field,
+      code,
+      employeeId: 890,
+      index: 0,
+    }))
+    const { result } = renderHook(() => useBulkAssign({ assignMembers }))
+    act(() => {
+      result.current.togglePerson(person(890))
+      result.current.chooseProject(project)
+    })
+    assignMembers.mockRejectedValue(new BulkAssignmentApiError(400, {
+      code: 'VALIDATION_FAILED',
+      errors,
+    }))
+
+    await act(async () => result.current.submit())
+
+    expect(result.current.errors.rows[890]).toHaveLength(errors.length)
+    expect(result.current.errors.rows[890]?.map(({ message }) => message)).toEqual(expect.arrayContaining([
+      'El colaborador no existe.',
+      'No se puede asignar una persona en Baja.',
+      'La persona ya pertenece a este proyecto.',
+      'La persona está duplicada en la solicitud.',
+      'Selecciona un líder NPD para esta persona o en los valores para todos.',
+      'El líder NPD seleccionado no existe.',
+      'El líder NPD seleccionado está inactivo.',
+      'Una persona no puede ser su propio líder.',
+      'La persona seleccionada no tiene el rol de líder NPD.',
+      'El rol seleccionado no existe.',
+      'Selecciona un rol válido, no «No especificado».',
+      'El equipo seleccionado no existe.',
+      'Selecciona un equipo válido, no «No especificado».',
+      'Indica una fecha fin o marca la asignación como indefinida.',
+      'La fecha fin debe ser futura.',
+      'Elige una fecha fin o indefinido, no ambos.',
+      'Falta la versión del recurso. Recarga el roster antes de asignarlo.',
+    ]))
+  })
+
+  it('localizes request-level member limits and defaults errors', async () => {
+    const { result } = renderHook(() => useBulkAssign({ assignMembers }))
+    act(() => {
+      result.current.togglePerson(person(890))
+      result.current.chooseProject(project)
+    })
+    assignMembers.mockRejectedValue(new BulkAssignmentApiError(400, {
+      code: 'VALIDATION_FAILED',
+      errors: [
+        { field: 'members', code: 'REQUIRED' },
+        { field: 'members', code: 'TOO_MANY' },
+        { field: 'defaults.leaderId', code: 'NOT_NPD_LEADER' },
+      ],
+    }))
+
+    await act(async () => result.current.submit())
+
+    expect(result.current.errors.request.map(({ message }) => message)).toEqual([
+      'Selecciona al menos un colaborador.',
+      'No se pueden asignar más de 100 colaboradores.',
+    ])
+    expect(result.current.errors.defaults[0]?.message)
+      .toBe('La persona seleccionada no tiene el rol de líder NPD.')
   })
 })

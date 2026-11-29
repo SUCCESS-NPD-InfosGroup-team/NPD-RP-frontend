@@ -73,7 +73,6 @@ describe('bulkAssignmentApi', () => {
     }
     const response = {
       project: { id: 7, name: 'Core QA' },
-      client: { id: 3, name: 'Banco Mercantil' },
       assigned: 1,
       added: 1,
       moved: 0,
@@ -96,36 +95,73 @@ describe('bulkAssignmentApi', () => {
     expect(init?.body).toBe(JSON.stringify(request))
   })
 
-  it('preserves member and defaults validation errors from ProblemDetails', async () => {
+  it('omits empty defaults while posting versioned members', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      project: { id: 7, name: 'Core QA' },
+      assigned: 1,
+      added: 1,
+      moved: 0,
+      members: [{
+        id: 890,
+        name: 'Jorge Castillo',
+        previousProject: null,
+        endDate: '2027-03-31',
+        indefinite: false,
+        version: 3,
+      }],
+    }))
+
+    await bulkAssignmentApi.assignMembers(7, {
+      members: [{ employeeId: 890, version: 2, leaderId: 755 }],
+    })
+
+    expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify({
+      members: [{ employeeId: 890, version: 2, leaderId: 755 }],
+    }))
+  })
+
+  it('preserves row validation errors with the backend fields and no message', async () => {
     fetchMock.mockResolvedValue(jsonResponse({
       code: 'VALIDATION_FAILED',
       errors: [
         {
           field: 'leaderId',
           code: 'REQUIRED',
-          message: 'Selecciona el líder NPD.',
           employeeId: 890,
           index: 0,
-        },
-        {
-          field: 'defaults.leaderId',
-          code: 'REQUIRED',
-          message: 'Selecciona el líder NPD.',
         },
       ],
     }, 400))
 
     await expect(bulkAssignmentApi.assignMembers(7, {
-      defaults: {},
       members: [{ employeeId: 890, version: 2 }],
     })).rejects.toMatchObject({
       status: 400,
       code: 'VALIDATION_FAILED',
       problem: {
-        errors: [
-          { field: 'leaderId', employeeId: 890, index: 0 },
-          { field: 'defaults.leaderId' },
-        ],
+        errors: [{ field: 'leaderId', code: 'REQUIRED', employeeId: 890, index: 0 }],
+      },
+    })
+  })
+
+  it('preserves defaults validation errors without employee ids', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      code: 'VALIDATION_FAILED',
+      errors: [
+        {
+          field: 'defaults.leaderId',
+          code: 'REQUIRED',
+        },
+      ],
+    }, 400))
+
+    await expect(bulkAssignmentApi.assignMembers(7, {
+      members: [{ employeeId: 890, version: 2 }],
+    })).rejects.toMatchObject({
+      status: 400,
+      code: 'VALIDATION_FAILED',
+      problem: {
+        errors: [{ field: 'defaults.leaderId', code: 'REQUIRED' }],
       },
     })
   })
@@ -136,11 +172,14 @@ describe('bulkAssignmentApi', () => {
       members: [
         {
           employeeId: 890,
+          index: 0,
           currentVersion: 3,
           updatedBy: 'María Pérez',
           updatedAt: '2026-10-07T09:12:00Z',
         },
         {
+          employeeId: 744,
+          index: 1,
           currentVersion: 4,
           updatedBy: 'lbatista',
           updatedAt: '2026-10-08T10:15:00Z',
@@ -150,12 +189,36 @@ describe('bulkAssignmentApi', () => {
     fetchMock.mockResolvedValue(jsonResponse(conflict, 409))
 
     await expect(bulkAssignmentApi.assignMembers(7, {
-      defaults: {},
       members: [{ employeeId: 890, version: 2, leaderId: 755 }],
     })).rejects.toMatchObject({
       status: 409,
       code: 'CONCURRENT_MODIFICATION',
       problem: conflict,
+    })
+  })
+
+  it('surfaces a missing project as the backend 404 shape', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ code: 'NOT_FOUND' }, 404))
+
+    await expect(bulkAssignmentApi.assignMembers(7, {
+      members: [{ employeeId: 890, version: 2 }],
+    })).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+      problem: { code: 'NOT_FOUND' },
+    })
+  })
+
+  it('surfaces an inactive project as a request-level 400', async () => {
+    const problem = { code: 'INACTIVE_PROJECT', field: 'projectId' }
+    fetchMock.mockResolvedValue(jsonResponse(problem, 400))
+
+    await expect(bulkAssignmentApi.assignMembers(7, {
+      members: [{ employeeId: 890, version: 2 }],
+    })).rejects.toMatchObject({
+      status: 400,
+      code: 'INACTIVE_PROJECT',
+      problem,
     })
   })
 

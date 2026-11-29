@@ -31,10 +31,6 @@ export interface BulkAssignResource {
 }
 const CONCURRENT_MODIFICATION_MESSAGE = 'Algunos recursos cambiaron desde que se cargaron. Recarga los registros antes de confirmar.'
 
-export interface BulkAssignPerson extends Omit<BulkAssignResource, 'version'> {
-  version: number
-}
-
 export interface BulkAssignProject {
   id: number
   name: string
@@ -47,7 +43,7 @@ export interface BulkAssignRow {
   employeeId: number
   employeeNumber: string
   name: string
-  version: number
+  version?: number
   leaderId?: number
   clientRoleName?: string | null
   clientRoleId?: number
@@ -74,17 +70,26 @@ export interface UseBulkAssignOptions {
 }
 
 const VALIDATION_MESSAGES: Record<string, string> = {
-  REQUIRED: 'Este campo es obligatorio.',
-  UNKNOWN_ID: 'El valor seleccionado no existe.',
-  TERMINATED: 'No se puede asignar una persona en Baja.',
-  ALREADY_IN_PROJECT: 'La persona ya pertenece a este proyecto.',
-  DUPLICATED: 'La persona está duplicada en la solicitud.',
-  INACTIVE_LEADER: 'El líder NPD seleccionado está inactivo.',
-  SELF_LEADER: 'Una persona no puede ser su propio líder.',
-  DATE_IN_PAST: 'La fecha fin debe ser futura.',
-  CONFLICTING_VALUES: 'Elige una fecha fin o indefinido, no ambos.',
-  TOO_MANY: 'No se pueden asignar más de 100 colaboradores.',
-  INACTIVE_PROJECT: 'El proyecto seleccionado está inactivo.',
+  'employeeId:UNKNOWN_ID': 'El colaborador no existe.',
+  'employeeId:TERMINATED': 'No se puede asignar una persona en Baja.',
+  'employeeId:ALREADY_IN_PROJECT': 'La persona ya pertenece a este proyecto.',
+  'employeeId:DUPLICATED': 'La persona está duplicada en la solicitud.',
+  'leaderId:REQUIRED': 'Selecciona un líder NPD para esta persona o en los valores para todos.',
+  'leaderId:UNKNOWN_ID': 'El líder NPD seleccionado no existe.',
+  'leaderId:INACTIVE_LEADER': 'El líder NPD seleccionado está inactivo.',
+  'leaderId:SELF_LEADER': 'Una persona no puede ser su propio líder.',
+  'leaderId:NOT_NPD_LEADER': 'La persona seleccionada no tiene el rol de líder NPD.',
+  'clientRoleId:UNKNOWN_ID': 'El rol seleccionado no existe.',
+  'clientRoleId:NOT_SPECIFIED_VALUE': 'Selecciona un rol válido, no «No especificado».',
+  'equipmentId:UNKNOWN_ID': 'El equipo seleccionado no existe.',
+  'equipmentId:NOT_SPECIFIED_VALUE': 'Selecciona un equipo válido, no «No especificado».',
+  'endDate:REQUIRED': 'Indica una fecha fin o marca la asignación como indefinida.',
+  'endDate:DATE_IN_PAST': 'La fecha fin debe ser futura.',
+  'endDate:CONFLICTING_VALUES': 'Elige una fecha fin o indefinido, no ambos.',
+  'version:REQUIRED': 'Falta la versión del recurso. Recarga el roster antes de asignarlo.',
+  'members:REQUIRED': 'Selecciona al menos un colaborador.',
+  'members:TOO_MANY': 'No se pueden asignar más de 100 colaboradores.',
+  'projectId:INACTIVE_PROJECT': 'El proyecto seleccionado está inactivo.',
 }
 
 function emptyErrors(): BulkAssignErrors {
@@ -100,30 +105,21 @@ function isValidVersion(version: number | undefined): version is number {
   return typeof version === 'number' && Number.isInteger(version) && version >= 0
 }
 
-function toPerson(resource: BulkAssignResource): BulkAssignPerson | undefined {
-  if (!isValidVersion(resource.version)) return undefined
-  return { ...resource, version: resource.version }
-}
-
 function rowsFor(resources: BulkAssignResource[]): BulkAssignRow[] {
-  return resources.flatMap((resource) => {
-    const person = toPerson(resource)
-    if (!person) return []
-
-    return [{
-      employeeId: person.employeeId,
-      employeeNumber: person.employeeNumber,
-      name: person.name,
-      version: person.version,
-      ...(person.leaderId == null ? {} : { leaderId: person.leaderId }),
-      ...(person.clientRoleId == null ? {} : { clientRoleId: person.clientRoleId }),
-      ...(person.clientRoleName === undefined ? {} : { clientRoleName: person.clientRoleName }),
-      ...(person.equipmentId == null ? {} : { equipmentId: person.equipmentId }),
-    }]
-  })
+  return resources.map((resource) => ({
+    employeeId: resource.employeeId,
+    employeeNumber: resource.employeeNumber,
+    name: resource.name,
+    ...(isValidVersion(resource.version) ? { version: resource.version } : {}),
+    ...(resource.leaderId == null ? {} : { leaderId: resource.leaderId }),
+    ...(resource.clientRoleId == null ? {} : { clientRoleId: resource.clientRoleId }),
+    ...(resource.clientRoleName === undefined ? {} : { clientRoleName: resource.clientRoleName }),
+    ...(resource.equipmentId == null ? {} : { equipmentId: resource.equipmentId }),
+  }))
 }
 
-function toMember(row: BulkAssignRow): BulkAssignmentMember {
+function toMember(row: BulkAssignRow): BulkAssignmentMember | undefined {
+  if (!isValidVersion(row.version)) return undefined
   return {
     employeeId: row.employeeId,
     version: row.version,
@@ -141,9 +137,11 @@ function assignProblemErrors(
 ): BulkAssignErrors {
   const result = emptyErrors()
   for (const originalError of problem?.errors ?? []) {
-    const error = VALIDATION_MESSAGES[originalError.code]
-      ? { ...originalError, message: VALIDATION_MESSAGES[originalError.code] }
-      : originalError
+    const field = originalError.field.replace(/^defaults\./, '')
+    const message = VALIDATION_MESSAGES[`${field}:${originalError.code}`]
+      ?? originalError.message
+      ?? 'Revisa este campo y vuelve a intentarlo.'
+    const error = { ...originalError, message }
     const employeeId = error.employeeId ?? (error.index === undefined ? undefined : rows[error.index]?.employeeId)
     if (employeeId !== undefined) {
       result.rows[employeeId] = [...(result.rows[employeeId] ?? []), error]
@@ -160,8 +158,8 @@ function submitMessage(error: BulkAssignmentApiError): string {
   if (error.status === 403) return 'No tienes permiso para asignar colaboradores.'
   if (error.status === 404) return 'El proyecto seleccionado ya no existe.'
   if (error.status === 409) return CONCURRENT_MODIFICATION_MESSAGE
-  if (error.code === 'INACTIVE_PROJECT') return VALIDATION_MESSAGES.INACTIVE_PROJECT
-  if (error.code === 'TOO_MANY') return VALIDATION_MESSAGES.TOO_MANY
+  if (error.code === 'INACTIVE_PROJECT') return VALIDATION_MESSAGES['projectId:INACTIVE_PROJECT']
+  if (error.code === 'TOO_MANY') return VALIDATION_MESSAGES['members:TOO_MANY']
   if (error.code === 'VALIDATION_FAILED') return 'Corrige los campos marcados antes de asignar.'
   return error.message
 }
@@ -468,9 +466,13 @@ export function useBulkAssign({
     setConflicts([])
     setResult(undefined)
     try {
+      const hasDefaults = Object.values(defaults).some((value) => value !== undefined)
       const response = await assignMembers(project.id, {
-        defaults,
-        members: rows.map(toMember),
+        ...(hasDefaults ? { defaults } : {}),
+        members: rows.flatMap((row) => {
+          const member = toMember(row)
+          return member ? [member] : []
+        }),
       })
       setResult(response)
       return response

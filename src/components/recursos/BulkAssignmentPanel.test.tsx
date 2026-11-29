@@ -92,11 +92,17 @@ const api = {
 }
 const assignmentResult: BulkAssignmentResponse = {
   project: { id: 41, name: 'Programa de automatización (DEYEL)' },
-  client: { id: 3, name: 'BANESCO' },
   assigned: 1,
   added: 0,
   moved: 1,
-  members: [],
+  members: [{
+    id: 890,
+    name: 'Ana Torres',
+    previousProject: { id: 3, name: 'BANESCO' },
+    endDate: '2027-12-31',
+    indefinite: false,
+    version: 4,
+  }],
 }
 const assignMembers = vi.mocked(bulkAssignmentApi.assignMembers)
 
@@ -256,7 +262,10 @@ describe('BulkAssignmentPanel · project step', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Asignar 1' }))
 
     await waitFor(() => expect(onAssigned).toHaveBeenCalledWith(assignmentResult))
-    expect(assignMembers).toHaveBeenCalledTimes(1)
+    expect(assignMembers).toHaveBeenCalledOnce()
+    expect(assignMembers).toHaveBeenCalledWith(41, {
+      members: [{ employeeId: 890, version: 3, leaderId: 755 }],
+    })
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
@@ -268,6 +277,7 @@ describe('BulkAssignmentPanel · project step', () => {
         code: 'REQUIRED',
         message: 'Required field.',
         employeeId: 890,
+        index: 0,
       }],
     }))
     const onClose = vi.fn()
@@ -280,7 +290,7 @@ describe('BulkAssignmentPanel · project step', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Asignar 1' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Corrige los campos marcados')
-    expect(screen.getByText('Este campo es obligatorio.')).toBeInTheDocument()
+    expect(screen.getByText('Selecciona un líder NPD para esta persona o en los valores para todos.')).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
   })
 

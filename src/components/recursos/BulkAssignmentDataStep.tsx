@@ -329,11 +329,17 @@ export function BulkAssignmentDataStep({ assignment }: Readonly<BulkAssignmentDa
                   ? `Sale de ${person.currentClientName} · ${person.currentProjectName}`
                   : undefined
                 const conflict = conflictsByEmployeeId.get(row.employeeId)
+                const versionError = errorFor(assignment, 'version', row.employeeId)
                 return (
                   <tr className={conflict ? 'is-conflict' : undefined} key={row.employeeId}>
                     <th scope="row">
                       <strong>{row.name}</strong>
                       <small>{row.employeeNumber}</small>
+                      {row.version === undefined && (
+                        <small className="bulk-assignment-data__field-error" role="alert">
+                          {versionError ?? 'Falta la versión del recurso. Recarga el roster antes de asignarlo.'}
+                        </small>
+                      )}
                       {source && <small className="bulk-assignment-data__source">{source}</small>}
                       {conflict && (
                         <>
