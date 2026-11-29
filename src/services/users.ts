@@ -6,6 +6,7 @@ import type {
   Role,
   RoleCode,
   RolesResponse,
+  UpdateUserRequest,
   User,
   UsersApi,
 } from './users.types'
@@ -17,6 +18,12 @@ export class UsersApiError extends Error implements Problem {
   readonly title: string
   readonly detail: string
   readonly errors?: NonNullable<Problem['errors']>
+  readonly currentVersion?: Problem['currentVersion']
+  readonly matchedBy?: Problem['matchedBy']
+  readonly existingEmployee?: Problem['existingEmployee']
+  readonly reason?: Problem['reason']
+  readonly existingResourceId?: Problem['existingResourceId']
+  readonly existingResourceName?: Problem['existingResourceName']
 
   constructor(problem: Problem) {
     super(problem.detail)
@@ -26,6 +33,12 @@ export class UsersApiError extends Error implements Problem {
     this.title = problem.title
     this.detail = problem.detail
     this.errors = problem.errors
+    this.currentVersion = problem.currentVersion
+    this.matchedBy = problem.matchedBy
+    this.existingEmployee = problem.existingEmployee
+    this.reason = problem.reason
+    this.existingResourceId = problem.existingResourceId
+    this.existingResourceName = problem.existingResourceName
   }
 }
 
@@ -41,7 +54,17 @@ async function read<T>(response: Response): Promise<T> {
     title: body.title ?? FALLBACK_TITLE,
     detail: body.detail ?? FALLBACK_DETAIL,
     errors: body.errors,
+    currentVersion: body.currentVersion,
+    matchedBy: body.matchedBy,
+    existingEmployee: body.existingEmployee,
+    reason: body.reason,
+    existingResourceId: body.existingResourceId,
+    existingResourceName: body.existingResourceName,
   })
+}
+
+function userPath(id: number): string {
+  return `/users/${encodeURIComponent(String(id))}`
 }
 
 export const httpUsersApi: UsersApi = {
@@ -53,9 +76,19 @@ export const httpUsersApi: UsersApi = {
     const params = new URLSearchParams({ page: String(page), size: String(size) })
     return read<Page<User>>(await apiFetch('access', `/users?${params.toString()}`))
   },
+  async getUser(id) {
+    return read<User>(await apiFetch('access', userPath(id)))
+  },
   async createUser(request) {
     return read<User>(await apiFetch('access', '/users', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    }))
+  },
+  async updateUser(id, request: UpdateUserRequest) {
+    return read<User>(await apiFetch('access', userPath(id), {
+      method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
     }))
@@ -72,9 +105,9 @@ export const MOCK_ROLES: readonly Role[] = [
 ]
 
 export const MOCK_USERS: readonly User[] = [
-  { id: 1, fullName: 'Ana María Ríos', email: 'ana.rios@infosgroup.com', role: 'npd-leader', state: 'PENDING', lastAccessAt: null },
-  { id: 2, fullName: 'Beatriz Gómez', email: 'beatriz.gomez@infosgroup.com', role: 'guest', state: 'ACTIVE', lastAccessAt: '2026-11-02T15:04:11Z' },
-  { id: 3, fullName: 'María Pérez', email: 'maria.perez@infosgroup.com', role: 'operations-administrator', state: 'ACTIVE', lastAccessAt: '2026-11-01T13:30:00Z' },
+  { id: 1, fullName: 'Ana María Ríos', email: 'ana.rios@infosgroup.com', role: 'npd-leader', state: 'PENDING', lastAccessAt: null, createdAt: '2026-10-20T14:00:00Z', createdBy: 'María Pérez', version: 0, employee: null },
+  { id: 2, fullName: 'Beatriz Gómez', email: 'beatriz.gomez@infosgroup.com', role: 'guest', state: 'ACTIVE', lastAccessAt: '2026-11-02T15:04:11Z', createdAt: '2026-10-21T14:00:00Z', createdBy: 'María Pérez', version: 0, employee: null },
+  { id: 3, fullName: 'María Pérez', email: 'maria.perez@infosgroup.com', role: 'operations-administrator', state: 'ACTIVE', lastAccessAt: '2026-11-01T13:30:00Z', createdAt: '2026-10-22T14:00:00Z', createdBy: 'Sistema', version: 0, employee: null },
 ]
 
 export function createMockUsersApi(initialUsers: readonly User[] = MOCK_USERS): UsersApi {
@@ -87,6 +120,12 @@ export function createMockUsersApi(initialUsers: readonly User[] = MOCK_USERS): 
         items: sorted.slice(page * size, (page + 1) * size),
         page: { number: page, size, totalElements: sorted.length, totalPages: Math.ceil(sorted.length / size) },
       })
+    },
+    getUser(id) {
+      const user = users.find((item) => item.id === id)
+      return user
+        ? Promise.resolve({ ...user, employee: user.employee ? { ...user.employee } : null })
+        : Promise.reject(new UsersApiError({ status: 404, code: 'NOT_FOUND', title: 'Usuario no encontrado', detail: 'No existe el usuario.' }))
     },
     createUser(request: CreateUserRequest) {
       const email = request.email.trim().toLowerCase()
@@ -105,9 +144,47 @@ export function createMockUsersApi(initialUsers: readonly User[] = MOCK_USERS): 
         role: request.role,
         state: 'PENDING',
         lastAccessAt: null,
+        createdAt: new Date().toISOString(),
+        createdBy: 'Administrador',
+        version: 0,
+        employee: null,
       }
       users = [...users, user]
       return Promise.resolve({ ...user })
+    },
+    updateUser(id, request) {
+      const current = users.find((item) => item.id === id)
+      if (!current) {
+        return Promise.reject(new UsersApiError({ status: 404, code: 'NOT_FOUND', title: 'Usuario no encontrado', detail: 'No existe el usuario.' }))
+      }
+      if (request.version !== current.version) {
+        return Promise.reject(new UsersApiError({
+          status: 409,
+          code: 'CONCURRENT_MODIFICATION',
+          title: 'El usuario cambió',
+          detail: 'Otra persona modificó este usuario.',
+          currentVersion: current.version,
+        }))
+      }
+      const employee = request.employee
+        ? {
+            id: Math.max(0, ...users.flatMap((item) => item.employee ? [item.employee.id] : [])) + 1,
+            employeeNumber: request.employee.employeeNumber,
+            status: request.employee.status,
+            collaborators: 0,
+          }
+        : current.employee
+      const updated: User = {
+        ...current,
+        fullName: request.fullName.trim(),
+        role: request.role,
+        version: current.fullName === request.fullName.trim() && current.role === request.role
+          ? current.version
+          : current.version + 1,
+        employee: employee ? { ...employee } : null,
+      }
+      users = users.map((item) => item.id === id ? updated : item)
+      return Promise.resolve({ ...updated, employee: updated.employee ? { ...updated.employee } : null })
     },
   }
 }

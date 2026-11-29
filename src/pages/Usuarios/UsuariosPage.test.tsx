@@ -1,13 +1,15 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { formatLastAccess, UsuariosPage } from './UsuariosPage'
+import { formatCreatedAt, formatLastAccess, UsuariosPage } from './UsuariosPage'
 import { MOCK_ROLES, UsersApiError } from '../../services/users'
 import type { Page, Problem, User } from '../../services/users.types'
 
 const mockedApi = vi.hoisted(() => ({
   listRoles: vi.fn(),
   listUsers: vi.fn(),
+  getUser: vi.fn(),
   createUser: vi.fn(),
+  updateUser: vi.fn(),
 }))
 
 const authState = vi.hoisted(() => ({
@@ -25,8 +27,8 @@ vi.mock('../../services/users', async () => {
 })
 
 const users: User[] = [
-  { id: 1, fullName: 'Ana María Ríos', email: 'ana.rios@infosgroup.com', role: 'npd-leader', state: 'PENDING', lastAccessAt: null },
-  { id: 2, fullName: 'María Pérez', email: 'Maria.Perez@infosgroup.com', role: 'operations-administrator', state: 'ACTIVE', lastAccessAt: '2026-11-02T15:04:11Z' },
+  { id: 1, fullName: 'Ana María Ríos', email: 'ana.rios@infosgroup.com', role: 'npd-leader', state: 'PENDING', lastAccessAt: null, createdAt: '2026-10-20T14:00:00Z', createdBy: 'María Pérez', version: 0, employee: { id: 18, employeeNumber: '1105', status: 'ACTIVO', collaborators: 3 } },
+  { id: 2, fullName: 'María Pérez', email: 'Maria.Perez@infosgroup.com', role: 'operations-administrator', state: 'ACTIVE', lastAccessAt: '2026-11-02T15:04:11Z', createdAt: '2026-10-21T14:00:00Z', createdBy: 'María Pérez', version: 1, employee: null },
 ]
 
 function page(items: User[], number = 0, totalElements = items.length): Page<User> {
@@ -51,12 +53,16 @@ function fillForm(fullName = 'Nueva persona', email = 'nueva@infosgroup.com') {
 
 describe('UsuariosPage', () => {
   beforeEach(() => {
+    sessionStorage.clear()
     authState.roles = ['operations-administrator']
     mockedApi.listRoles.mockReset().mockResolvedValue(MOCK_ROLES)
     mockedApi.listUsers.mockReset().mockResolvedValue(page(users))
+    mockedApi.getUser.mockReset().mockImplementation((id: number) => Promise.resolve(users.find((item) => item.id === id) ?? users[0]))
     mockedApi.createUser.mockReset().mockResolvedValue({
       id: 3, fullName: 'Nueva persona', email: 'nueva@infosgroup.com', role: 'guest', state: 'PENDING', lastAccessAt: null,
+      createdAt: '2026-11-03T14:00:00Z', createdBy: 'María Pérez', version: 0, employee: null,
     })
+    mockedApi.updateUser.mockReset()
   })
 
   it.each([['guest'], ['npd-leader'], ['customer-success']])(
@@ -104,13 +110,82 @@ describe('UsuariosPage', () => {
     await renderLoaded()
     expect(mockedApi.listUsers).toHaveBeenCalledWith(0, 25)
     expect(screen.getByText('María Pérez (tú)')).toBeInTheDocument()
-    expect(screen.getByText('Líder NPD')).toBeInTheDocument()
-    expect(screen.getByText('Administrador de operaciones')).toBeInTheDocument()
-    expect(screen.getByText('Pendiente')).toBeInTheDocument()
-    expect(screen.getByText('Activo')).toBeInTheDocument()
+    expect(screen.getAllByText('Líder NPD').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Administrador de operaciones').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Pendiente').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Activo').length).toBeGreaterThan(0)
     expect(screen.getByText('Nunca')).toBeInTheDocument()
     expect(screen.getByText(formatLastAccess('2026-11-02T15:04:11Z'))).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'CREADO' })).toBeInTheDocument()
+    expect(screen.getByText(formatCreatedAt(users[0].createdAt))).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Usuarios 2' })).toBeInTheDocument()
+  })
+
+  it('opens the edit modal and closes without a save notice when the user is unchanged', async () => {
+    mockedApi.updateUser.mockResolvedValueOnce(users[0])
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Ana María Ríos' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByText(/Creado/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(mockedApi.updateUser).toHaveBeenCalledWith(1, {
+      version: 0,
+      fullName: 'Ana María Ríos',
+      role: 'npd-leader',
+    })
+    expect(screen.queryByText(/Se guardaron los cambios/)).not.toBeInTheDocument()
+    expect(mockedApi.listUsers).toHaveBeenCalledOnce()
+  })
+
+  it('shows a saved-name confirmation as a toast', async () => {
+    mockedApi.updateUser.mockResolvedValueOnce({ ...users[0], fullName: 'Ana Ríos', version: 1 })
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Ana María Ríos' }))
+    fireEvent.change(await screen.findByLabelText('Nombre completo *'), { target: { value: 'Ana Ríos' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    const toast = await screen.findByRole('status')
+    expect(toast).toHaveClass('users-page__toast')
+    expect(toast).toHaveTextContent('Se guardaron los cambios de Ana Ríos.')
+  })
+
+  it('shows the changed-role notice with the linked employee and collaborator count', async () => {
+    mockedApi.updateUser.mockResolvedValueOnce({
+      ...users[0],
+      role: 'customer-success',
+      version: 1,
+      employee: { ...users[0].employee!, status: 'BAJA' },
+    })
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Ana María Ríos' }))
+    fireEvent.change(await screen.findByLabelText('Rol *'), { target: { value: 'customer-success' } })
+    expect(screen.getByText(/dejará de ser NPD Lead/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    const collaboratorsLink = await screen.findByRole('link', { name: 'Ver sus colaboradores' })
+    expect(document.querySelector('.users-page__role-notice')).toHaveTextContent('Ana María Ríos ahora es Customer Success. Reasigna sus 3 colaboradores a otro líder.')
+    expect(collaboratorsLink.closest('output')).toHaveClass('users-page__toast')
+    expect(collaboratorsLink).toHaveAttribute('title', 'Registro de empleado 18')
+  })
+
+  it('stores a clear login message when the administrator changes their own role', async () => {
+    mockedApi.updateUser.mockResolvedValueOnce({ ...users[1], role: 'guest', version: 2 })
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar María Pérez' }))
+    fireEvent.change(await screen.findByLabelText('Rol *'), { target: { value: 'guest' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    await waitFor(() => expect(sessionStorage.getItem('npd.user-role-change-notice')).toContain('Tu rol cambió a Invitado'))
+    expect(sessionStorage.getItem('npd.user-role-change-notice')).toContain('Tu sesión se cerró por seguridad')
+  })
+
+  it('shows and consumes the own-role message after returning from login', async () => {
+    sessionStorage.setItem('npd.user-role-change-notice', 'Tu rol cambió. Inicia sesión para continuar.')
+    await renderLoaded()
+    expect(screen.getByText('Tu rol cambió. Inicia sesión para continuar.')).toBeInTheDocument()
+    expect(sessionStorage.getItem('npd.user-role-change-notice')).toBeNull()
   })
 
   it('shows the role code when the roles could not be loaded', async () => {
@@ -271,5 +346,12 @@ describe('formatLastAccess', () => {
     expect(formatLastAccess(null)).toBe('Nunca')
     expect(formatLastAccess('no-date')).toBe('—')
     expect(formatLastAccess('2026-11-02T15:04:11Z')).toMatch(/2026/)
+  })
+
+  describe('formatCreatedAt', () => {
+    it('formats a valid created date and handles invalid values', () => {
+      expect(formatCreatedAt('2026-10-20T14:00:00Z')).toMatch(/2026/)
+      expect(formatCreatedAt('no-date')).toBe('—')
+    })
   })
 })
