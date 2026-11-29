@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/ui/Button'
 import { Field } from '../../components/ui/Field'
+import closeIcon from '../../assets/modal-close.svg'
+import deleteUserDangerIcon from '../../assets/user-delete-danger.svg'
+import deleteUserWhiteIcon from '../../assets/user-delete-white.svg'
+import deleteWarningIcon from '../../assets/user-delete-warning.svg'
 import { resourcesApi } from '../../services/resources.api'
 import type { Catalogs, ResourceResponse } from '../../services/resources.types'
 import { UsersApiError, usersApi } from '../../services/users'
@@ -24,6 +28,7 @@ interface EditUserModalProps {
   roles: readonly Role[]
   onClose: () => void
   onUpdated: (updated: User, previous: User) => void
+  onDeleted: (deleted: User) => void
 }
 
 type EmployeeForm = Pick<
@@ -56,7 +61,7 @@ const EXISTING_EMPLOYEE_REASONS: Record<NonNullable<UsersApiError['reason']>, st
   TERMINATED: 'Este empleado está dado de baja y no se puede vincular.',
 }
 
-export function EditUserModal({ user, roles, onClose, onUpdated }: Readonly<EditUserModalProps>) {
+export function EditUserModal({ user, roles, onClose, onUpdated, onDeleted }: Readonly<EditUserModalProps>) {
   const dialogRef = useRef<HTMLElement>(null)
   const retrySaveRef = useRef<() => Promise<void>>(async () => undefined)
   const catalogsRequestStarted = useRef(false)
@@ -69,6 +74,9 @@ export function EditUserModal({ user, roles, onClose, onUpdated }: Readonly<Edit
   const [errors, setErrors] = useState<EditErrors>({})
   const [apiError, setApiError] = useState<{ title: string; detail: string } | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<{ title: string; detail: string; retry: boolean } | null>(null)
   const [retrying, setRetrying] = useState(false)
   const [repairEmployeeRequired, setRepairEmployeeRequired] = useState(false)
   const [existingEmployee, setExistingEmployee] = useState<ExistingNpdLeadEmployee | null>(null)
@@ -86,7 +94,7 @@ export function EditUserModal({ user, roles, onClose, onUpdated }: Readonly<Edit
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !submitting) {
+      if (event.key === 'Escape' && !submitting && !deleting) {
         onClose()
         return
       }
@@ -108,11 +116,14 @@ export function EditUserModal({ user, roles, onClose, onUpdated }: Readonly<Edit
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onClose, submitting])
+  }, [deleting, onClose, submitting])
 
   useEffect(() => {
-    dialogRef.current?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled])')?.focus()
-  }, [step, activeTab])
+    const target = confirmingDelete
+      ? dialogRef.current?.querySelector<HTMLElement>('button:not([disabled])')
+      : dialogRef.current?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled])')
+    target?.focus()
+  }, [step, activeTab, confirmingDelete])
 
   useEffect(() => {
     if (step !== 'employee' || catalogs || catalogsRequestStarted.current || catalogsError) return
@@ -275,6 +286,64 @@ export function EditUserModal({ user, roles, onClose, onUpdated }: Readonly<Edit
     }
   }
 
+  async function deleteAccount(): Promise<void> {
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await usersApi.deleteUser(baseUser.id, baseUser.version)
+      onDeleted(baseUser)
+    } catch (cause) {
+      if (!(cause instanceof UsersApiError)) {
+        setDeleteError({
+          title: 'No se pudo eliminar al usuario',
+          detail: 'No se eliminó nada. Revisa tu conexión e intenta nuevamente.',
+          retry: true,
+        })
+        return
+      }
+      if (cause.code === 'NOT_FOUND') {
+        onDeleted(baseUser)
+      } else if (cause.code === 'CONCURRENT_MODIFICATION') {
+        try {
+          const refreshed = await usersApi.getUser(baseUser.id)
+          setBaseUser(refreshed)
+          setDeleteError({
+            title: 'El usuario fue actualizado',
+            detail: 'Otra persona modificó este usuario. Recargamos la versión más reciente; vuelve a revisar antes de eliminarlo.',
+            retry: false,
+          })
+        } catch (reloadError) {
+          if (reloadError instanceof UsersApiError && reloadError.code === 'NOT_FOUND') {
+            onDeleted(baseUser)
+          } else {
+            setDeleteError({
+              title: 'No se pudo recargar el usuario',
+              detail: reloadError instanceof Error
+                ? `Otra persona modificó este usuario, pero no se pudo recargar. ${reloadError.message}`
+                : 'Otra persona modificó este usuario, pero no se pudo recargar. Intenta nuevamente.',
+              retry: false,
+            })
+          }
+        }
+      } else if (cause.code === 'LAST_OPERATIONS_ADMINISTRATOR') {
+        const detail = cause.detail.toLocaleLowerCase().includes('eliminar')
+          ? cause.detail
+          : `No se puede eliminar al último administrador de operaciones. ${cause.detail}`
+        setDeleteError({ title: cause.title, detail, retry: false })
+      } else if (cause.code === 'IDENTITY_PROVIDER_UNAVAILABLE') {
+        setDeleteError({
+          title: cause.title,
+          detail: `${cause.detail} No se eliminó nada. Puedes reintentar.`,
+          retry: true,
+        })
+      } else {
+        setDeleteError({ title: cause.title, detail: cause.detail, retry: false })
+      }
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   async function submitAccount(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     if (!validateAccount()) return
@@ -313,16 +382,29 @@ export function EditUserModal({ user, roles, onClose, onUpdated }: Readonly<Edit
     : `Editar a ${baseUser.fullName}`
 
   return (
-    <div className="users-edit-overlay" onMouseDown={(event) => {
-      if (event.target === event.currentTarget && !submitting) onClose()
+    <div className={`users-edit-overlay${confirmingDelete ? ' users-edit-overlay--confirmation' : ''}`} onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !submitting && !deleting) onClose()
     }}>
       <section
         ref={dialogRef}
-        className={`users-edit${step === 'employee' || hasLinkedNpdLead ? ' users-edit--wide' : ''}`}
+        className={`users-edit${confirmingDelete ? ' users-edit--delete-confirmation' : step === 'employee' || hasLinkedNpdLead ? ' users-edit--wide' : ''}`}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="edit-user-title"
+        aria-labelledby={confirmingDelete ? 'delete-user-title' : 'edit-user-title'}
       >
+        {confirmingDelete
+          ? <DeleteUserConfirmation
+              user={baseUser}
+              error={deleteError}
+              deleting={deleting}
+              onBack={() => {
+                setDeleteError(null)
+                setConfirmingDelete(false)
+              }}
+              onCancel={onClose}
+              onConfirm={() => void deleteAccount()}
+            />
+          : <>
         <header className="users-edit__header">
           {step === 'employee'
             ? <div className="users-edit__heading users-edit__heading--employee">
@@ -336,7 +418,9 @@ export function EditUserModal({ user, roles, onClose, onUpdated }: Readonly<Edit
                   <p>{baseUser.email}</p>
                 </div>
               </>}
-          <button className="users-edit__close" type="button" aria-label="Cerrar" onClick={onClose} disabled={submitting}>×</button>
+          <button className="users-edit__close" type="button" aria-label="Cerrar" onClick={onClose} disabled={submitting || deleting}>
+            <img src={closeIcon} alt="" />
+          </button>
         </header>
 
         {existingEmployee
@@ -508,7 +592,26 @@ export function EditUserModal({ user, roles, onClose, onUpdated }: Readonly<Edit
                         <dt>Último acceso</dt><dd>{formatLastAccess(baseUser.lastAccessAt)}</dd>
                         <dt>Creado</dt><dd>{formatCreatedAt(baseUser.createdAt)} por {baseUser.createdBy}</dd>
                       </dl>
-                      <div className="users-edit__reserved-space" aria-hidden="true" />
+                      <section className="users-edit__delete-zone" aria-label="Eliminar usuario">
+                        <div>
+                          <h3>Eliminar usuario</h3>
+                          <p>
+                            Lo borra de la base de datos y cierra sus sesiones al instante. <strong>No se puede deshacer.</strong>
+                            {baseUser.role === 'npd-leader' && ' Su registro de empleado se conserva en Recursos.'}
+                          </p>
+                        </div>
+                        <Button
+                          variant="danger"
+                          icon={<img src={deleteUserDangerIcon} alt="" />}
+                          onClick={() => {
+                            setDeleteError(null)
+                            setConfirmingDelete(true)
+                          }}
+                          disabled={submitting || deleting}
+                        >
+                          Eliminar usuario
+                        </Button>
+                      </section>
                     </>
                   )}
                   {activeTab === 'planner' && (
@@ -532,8 +635,58 @@ export function EditUserModal({ user, roles, onClose, onUpdated }: Readonly<Edit
                   </Button>
                 </footer>
               </form>}
+          </>}
       </section>
     </div>
+  )
+}
+
+function DeleteUserConfirmation({
+  user,
+  error,
+  deleting,
+  onBack,
+  onCancel,
+  onConfirm,
+}: Readonly<{
+  user: User
+  error: { title: string; detail: string; retry: boolean } | null
+  deleting: boolean
+  onBack: () => void
+  onCancel: () => void
+  onConfirm: () => void
+}>) {
+  const isNpdLead = user.role === 'npd-leader'
+  return (
+    <>
+      <header className="users-delete__header">
+        <h2 id="delete-user-title">¿Eliminar a {user.fullName}?</h2>
+        <button className="users-edit__close" type="button" aria-label="Cerrar" onClick={onCancel} disabled={deleting}>
+          <img src={closeIcon} alt="" />
+        </button>
+      </header>
+      <div className="users-delete__body">
+        <p>Su usuario se borra de la base de datos y sus sesiones se cierran al instante: ya no podrá entrar a la plataforma.</p>
+        {error && <ErrorBanner error={error} onRetry={error.retry ? onConfirm : undefined} />}
+        <div className="users-delete__warning" role="note">
+          <img src={deleteWarningIcon} alt="" />
+          <p><strong>No se puede deshacer.</strong> Si necesita volver a entrar, tendrás que crear su usuario de nuevo.</p>
+        </div>
+        <p className="users-delete__audit">
+          La auditoría conserva lo que hizo, con su nombre y correo.
+          {isNpdLead && ' Solo se elimina su usuario: su registro de empleado sigue en Recursos y lo puedes seguir eligiendo como líder NPD.'}
+        </p>
+      </div>
+      <footer className="users-delete__footer">
+        <Button variant="secondary" onClick={onBack} disabled={deleting}>Volver</Button>
+        <div>
+          <Button variant="secondary" onClick={onCancel} disabled={deleting}>Cancelar</Button>
+          <Button variant="primary" icon={<img src={deleteUserWhiteIcon} alt="" />} onClick={onConfirm} disabled={deleting}>
+            {deleting ? 'Eliminando…' : 'Eliminar usuario'}
+          </Button>
+        </div>
+      </footer>
+    </>
   )
 }
 
@@ -663,9 +816,7 @@ function formatLastAccess(value: string | null): string {
 }
 
 function stateLabel(state: User['state']): string {
-  if (state === 'ACTIVE') return 'Activo'
-  if (state === 'PENDING') return 'Pendiente'
-  return 'Desactivado'
+  return state === 'ACTIVE' ? 'Activo' : 'Pendiente'
 }
 
 function initials(name: string): string {

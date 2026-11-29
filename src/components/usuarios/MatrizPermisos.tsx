@@ -44,7 +44,7 @@ const PERMISSIONS: PermissionRow[] = [
 
   // Usuarios
   { module: 'Usuarios y roles', submodule: 'Cuentas de la plataforma', operationsAdmin: 'Completo', npdLead: 'Sin acceso', customerSuccess: 'Sin acceso', guest: 'Sin acceso' },
-  { module: 'Usuarios y roles', submodule: 'Crear, editar y desactivar usuarios', operationsAdmin: 'Completo', npdLead: 'Sin acceso', customerSuccess: 'Sin acceso', guest: 'Sin acceso' },
+  { module: 'Usuarios y roles', submodule: 'Crear, editar y eliminar usuarios', operationsAdmin: 'Completo', npdLead: 'Sin acceso', customerSuccess: 'Sin acceso', guest: 'Sin acceso' },
 
   // Avisos
   { module: 'Avisos por correo', submodule: 'Umbrales, destinatarios y plantillas', operationsAdmin: 'Completo', npdLead: 'Sin acceso', customerSuccess: 'Sin acceso', guest: 'Sin acceso' },

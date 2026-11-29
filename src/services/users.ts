@@ -45,10 +45,9 @@ export class UsersApiError extends Error implements Problem {
 const FALLBACK_TITLE = 'No se pudo completar la solicitud'
 const FALLBACK_DETAIL = 'Intenta nuevamente en unos minutos.'
 
-async function read<T>(response: Response): Promise<T> {
-  if (response.ok) return await response.json() as T
+async function responseError(response: Response): Promise<UsersApiError> {
   const body = await response.json().catch(() => ({})) as Partial<Problem>
-  throw new UsersApiError({
+  return new UsersApiError({
     status: response.status,
     code: body.code ?? 'API_ERROR',
     title: body.title ?? FALLBACK_TITLE,
@@ -61,6 +60,11 @@ async function read<T>(response: Response): Promise<T> {
     existingResourceId: body.existingResourceId,
     existingResourceName: body.existingResourceName,
   })
+}
+
+async function read<T>(response: Response): Promise<T> {
+  if (!response.ok) throw await responseError(response)
+  return await response.json() as T
 }
 
 function userPath(id: number): string {
@@ -92,6 +96,11 @@ export const httpUsersApi: UsersApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
     }))
+  },
+  async deleteUser(id, version) {
+    const params = new URLSearchParams({ version: String(version) })
+    const response = await apiFetch('access', `${userPath(id)}?${params.toString()}`, { method: 'DELETE' })
+    if (!response.ok) throw await responseError(response)
   },
 }
 
@@ -185,6 +194,13 @@ export function createMockUsersApi(initialUsers: readonly User[] = MOCK_USERS): 
       }
       users = users.map((item) => item.id === id ? updated : item)
       return Promise.resolve({ ...updated, employee: updated.employee ? { ...updated.employee } : null })
+    },
+    deleteUser(id) {
+      if (!users.some((item) => item.id === id)) {
+        return Promise.reject(new UsersApiError({ status: 404, code: 'NOT_FOUND', title: 'Usuario no encontrado', detail: 'No existe el usuario.' }))
+      }
+      users = users.filter((item) => item.id !== id)
+      return Promise.resolve()
     },
   }
 }

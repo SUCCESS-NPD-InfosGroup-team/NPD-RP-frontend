@@ -53,7 +53,6 @@
 .users-table__person { display: flex; align-items: center; gap: 8px; }
 .users-table__avatar { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 50%; background: var(--brand-brown); color: var(--text-on-brand); font-size: 10px; font-weight: 700; }
 .users-table__email { display: block; color: var(--text-secondary); font-size: var(--fs-tag); }
-.users-table__row--disabled { opacity: .58; }
 .users-table__edit { border: var(--border-width) solid var(--border-strong); border-radius: var(--radius); padding: 4px 10px; background: var(--surface-card); color: var(--text-primary); cursor: pointer; }
 .users-table__edit:hover { border-color: var(--brand-orange-deep); background: var(--surface-role-selected); }
 .users-page__empty { padding: 40px; text-align: center; color: var(--text-secondary); }
@@ -64,6 +63,10 @@
 .users-page__toast a { margin-left: 8px; color: var(--text-on-brand); font-weight: 700; text-decoration: underline; }
 .users-page__workspace { min-width: 0; }
 .users-page__list { min-width: 0; }
+.users-session-overlay { position: fixed; z-index: 30; inset: 0; display: grid; place-items: center; padding: 24px; background: rgb(0 0 0 / 38%); }
+.users-session-notice { width: min(560px, 100%); }
+.users-session-notice__body { padding: 0 20px 18px; }
+.users-session-notice__body p { margin: 0; color: var(--text-secondary); font-size: var(--fs-tag); line-height: 1.45; }
 .users-drawer { position: fixed; z-index: 4; top: var(--topbar-h); right: 0; bottom: var(--opsbar-h); left: auto; width: var(--drawer-width); max-width: none; max-height: none; display: flex; flex-direction: column; margin: 0; border: 0; padding: 0; background: var(--surface-card); border-left: var(--border-width) solid var(--border-default); box-shadow: var(--drawer-shadow); }
 .users-drawer__header { display: flex; justify-content: space-between; padding: 16px 18px 12px; border-bottom: var(--border-width) solid var(--border-default); }
 .users-drawer__title { margin: 0; font: 700 var(--drawer-title-size)/1 var(--font-display); }

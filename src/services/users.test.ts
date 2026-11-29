@@ -104,6 +104,29 @@ describe('users HTTP API', () => {
     })
   })
 
+  it('deletes a user with its version and accepts the empty 204 response', async () => {
+    mockedApiFetch.mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    await expect(httpUsersApi.deleteUser(12, 3)).resolves.toBeUndefined()
+    expect(mockedApiFetch).toHaveBeenCalledWith('access', '/users/12?version=3', { method: 'DELETE' })
+  })
+
+  it.each([
+    ['400 VALIDATION_FAILED', 400, 'VALIDATION_FAILED', {
+      errors: [{ field: 'version', code: 'REQUIRED', message: 'La versión es obligatoria.' }],
+    }],
+    ['404 NOT_FOUND', 404, 'NOT_FOUND', {}],
+    ['409 CONCURRENT_MODIFICATION', 409, 'CONCURRENT_MODIFICATION', { currentVersion: 4 }],
+    ['409 LAST_OPERATIONS_ADMINISTRATOR', 409, 'LAST_OPERATIONS_ADMINISTRATOR', {}],
+    ['503 IDENTITY_PROVIDER_UNAVAILABLE', 503, 'IDENTITY_PROVIDER_UNAVAILABLE', {}],
+  ] as const)('preserves delete contract details for %s', async (_label, status, code, properties) => {
+    const body = { status, code, title: 'No se pudo eliminar', detail: 'No se eliminó el usuario.', ...properties }
+    mockedApiFetch.mockResolvedValueOnce(json(body, status))
+
+    await expect(httpUsersApi.deleteUser(12, 3)).rejects.toMatchObject(body)
+    expect(mockedApiFetch).toHaveBeenCalledWith('access', '/users/12?version=3', { method: 'DELETE' })
+  })
+
   it.each([
     ['400 VALIDATION_FAILED', 400, 'VALIDATION_FAILED', { errors: [{ field: 'employee.positionId', code: 'REQUIRED', message: 'Selecciona la posición.' }] }],
     ['409 CONCURRENT_MODIFICATION', 409, 'CONCURRENT_MODIFICATION', { currentVersion: 4 }],
@@ -188,6 +211,15 @@ describe('users mock API', () => {
       employee: null,
     })
     await expect(api.getUser(12)).resolves.toEqual(updated)
+  })
+
+  it('deletes mock users immediately and returns NOT_FOUND when already absent', async () => {
+    const api = createMockUsersApi([user])
+
+    await expect(api.deleteUser(12, 3)).resolves.toBeUndefined()
+    await expect(api.listUsers(0, 25)).resolves.toMatchObject({ items: [], page: { totalElements: 0 } })
+    await expect(api.getUser(12)).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' })
+    await expect(api.deleteUser(12, 3)).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' })
   })
 
   it('rejects a taken email with EMAIL_TAKEN', async () => {
