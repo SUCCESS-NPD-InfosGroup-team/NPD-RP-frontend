@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ArrivalEvent, ArrivalsStrip as Strip } from '../../services/arrivals.types'
 import { ArrivalsStrip } from './ArrivalsStrip'
 
-const getStrip = vi.fn<() => Promise<Strip>>()
+const getStrip = vi.hoisted(() => vi.fn<() => Promise<Strip>>())
 
 vi.mock('../../services/arrivals', () => ({
   getArrivalsApi: () => Promise.resolve({ getStrip }),

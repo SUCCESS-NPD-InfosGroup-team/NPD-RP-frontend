@@ -1,4 +1,4 @@
-import { apiFetch, MAX_PAGE_SIZE, searchAllRecursos, searchRecursos } from './api'
+import { apiFetch, MAX_PAGE_SIZE, searchAllRecursos, searchRecursos, setUnauthorizedRedirectSuppressed } from './api'
 import { fakeKeycloak } from '../test/keycloakMock'
 import { buildResource, buildResourceSearchResponse } from '../test/fixtures/resourceSearch'
 
@@ -10,10 +10,12 @@ describe('apiFetch', () => {
   beforeEach(() => {
     fetchMock.mockReset()
     fakeKeycloak.login.mockClear()
+    setUnauthorizedRedirectSuppressed(false)
     vi.stubGlobal('fetch', fetchMock)
   })
 
   afterEach(() => {
+    setUnauthorizedRedirectSuppressed(false)
     vi.unstubAllGlobals()
   })
 
@@ -122,5 +124,15 @@ describe('apiFetch', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/access/users')
     expect(response.status).toBe(401)
     expect(fakeKeycloak.login).toHaveBeenCalled()
+  })
+
+  it('does not redirect on 401 while the session-ended dialog is active', async () => {
+    setUnauthorizedRedirectSuppressed(true)
+    fetchMock.mockResolvedValue(new Response(null, { status: 401 }))
+
+    const response = await apiFetch('access', '/users')
+
+    expect(response.status).toBe(401)
+    expect(fakeKeycloak.login).not.toHaveBeenCalled()
   })
 })

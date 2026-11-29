@@ -10,7 +10,6 @@ interface UsuariosContextType {
   addUsuario: (usuario: User) => void;
   updateUsuario: (usuario: User) => void;
   deleteUsuario: (id: string) => void;
-  toggleStatus: (id: string) => void;
 }
 
 const UsuariosContext = createContext<UsuariosContextType | undefined>(undefined);
@@ -31,16 +30,8 @@ export function UsuariosProvider({ children }: { children: ReactNode }) {
     setUsuarios((prev) => prev.filter((u) => u.id !== id));
   };
 
-  const toggleStatus = (id: string) => {
-    setUsuarios((prev) =>
-      prev.map((u) =>
-        u.id === id ? { ...u, status: u.status === 'Activo' ? 'Desactivado' : 'Activo' } : u
-      )
-    );
-  };
-
   return (
-    <UsuariosContext.Provider value={{ usuarios, addUsuario, updateUsuario, deleteUsuario, toggleStatus }}>
+    <UsuariosContext.Provider value={{ usuarios, addUsuario, updateUsuario, deleteUsuario }}>
       {children}
     </UsuariosContext.Provider>
   );

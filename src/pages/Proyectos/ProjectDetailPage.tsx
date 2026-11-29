@@ -54,6 +54,8 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
         'Fin de asignación': member.assignmentEnd ?? '',
         Indefinida: member.indefinite ? 'Sí' : 'No',
         'Días al fin de asignación': member.daysToAssignmentEnd ?? '',
+        Equipo: member.equipmentProvider ?? '',
+        'Contacto por cliente': member.clientContactEmail ?? '',
       }))
       await downloadExcel(
         rows,
@@ -439,10 +441,6 @@ function ProjectTimeline({
 function TeamTable({ members }: Readonly<{ members: ProjectDetailMember[] }>) {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set())
   const selectAllRef = useRef<HTMLInputElement>(null)
-  const unavailableColumns = [
-    { key: 'team', label: 'EQUIPO' },
-    { key: 'client-contact', label: 'CONTACTO POR CLIENTE' },
-  ]
   const selectedCount = members.filter((member) => selectedIds.has(member.id)).length
   const allSelected = members.length > 0 && selectedCount === members.length
   const partiallySelected = selectedCount > 0 && !allSelected
@@ -463,8 +461,6 @@ function TeamTable({ members }: Readonly<{ members: ProjectDetailMember[] }>) {
   function toggleAll(checked: boolean) {
     setSelectedIds(checked ? new Set(members.map((member) => member.id)) : new Set())
   }
-
-  // TODO(SCRUM-188): Connect these placeholders when the members API provides both values.
 
   return (
     <>
@@ -511,9 +507,8 @@ function TeamTable({ members }: Readonly<{ members: ProjectDetailMember[] }>) {
               <th scope="col">LÍDER NPD</th>
               <th scope="col">FECHA FINAL</th>
               <th scope="col">SITUACIÓN</th>
-              {unavailableColumns.map((column) => (
-                <th scope="col" key={column.key}>{column.label}</th>
-              ))}
+              <th scope="col">EQUIPO</th>
+              <th scope="col">CONTACTO POR CLIENTE</th>
               <th scope="col"><span className="project-detail__visually-hidden">Acciones</span></th>
             </tr>
           </thead>
@@ -552,7 +547,10 @@ function TeamTable({ members }: Readonly<{ members: ProjectDetailMember[] }>) {
                     {member.situation.code === 'ASIGNADO' ? 'Asignado' : 'Pendiente de confirmación'}
                   </span>
                 </td>
-                {unavailableColumns.map((column) => <td key={column.key}>—</td>)}
+                <td>{member.equipmentProvider ?? '—'}</td>
+                <td title={member.clientContactEmail ?? undefined}>
+                  {member.clientContactEmail ?? '—'}
+                </td>
                 <td>
                   <button className="project-detail__edit" type="button" disabled title="Disponible próximamente">
                     <Pencil aria-hidden="true" /> Editar

@@ -50,8 +50,26 @@ describe('projectDetailApi', () => {
         indefinite: false,
         daysToAssignmentEnd: 35,
         version: 2,
+        equipmentProvider: 'Cliente',
+        clientContactEmail: 'contacto@caja.com',
+      }, {
+        id: 32,
+        employeeNumber: '1042',
+        name: 'Ana Ríos',
+        level: 2,
+        clientRole: null,
+        leader: null,
+        status: { code: 'ACTIVO', label: 'Activo' },
+        situation: { code: 'ASIGNADO', label: 'Asignado' },
+        assignmentStart: '2024-11-01',
+        assignmentEnd: null,
+        indefinite: true,
+        daysToAssignmentEnd: null,
+        version: 3,
+        equipmentProvider: null,
+        clientContactEmail: null,
       }],
-      total: 1,
+      total: 2,
     }
     mockedApiFetch.mockResolvedValue(new Response(JSON.stringify(members)))
 

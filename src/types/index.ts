@@ -41,7 +41,7 @@ export interface User {
   email: string;
   role: Role;
   avatarInitials: string;
-  status: 'Activo' | 'Desactivado';
+  status: 'Activo';
 }
 
 // ==========================================
@@ -114,6 +114,8 @@ export interface Recurso {
   fechaInicio: string;
   fechaFin: string;
   version?: number;
+  statusCode?: string;
+  leaderId?: number;
 }
 
 export interface Vacacion {
