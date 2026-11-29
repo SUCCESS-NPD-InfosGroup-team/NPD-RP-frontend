@@ -153,8 +153,8 @@ describe('BulkAssignmentPanel · project step', () => {
     await screen.findByText('Programa de automatización (DEYEL)')
 
     const panel = screen.getByRole('dialog', { name: 'Asignar a proyecto' })
-    const body = panel.querySelector('.bulk-assignment-panel__body')
-    const footer = panel.querySelector('.bulk-assignment-panel__footer')
+    const body = panel.querySelector<HTMLElement>('.bulk-assignment-panel__body')
+    const footer = panel.querySelector<HTMLElement>('.bulk-assignment-panel__footer')
     const nextButton = screen.getByRole('button', { name: 'Siguiente' })
 
     expect(panel).toHaveClass('bulk-assignment-panel--right-720')
