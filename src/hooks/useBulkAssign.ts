@@ -28,6 +28,7 @@ export interface BulkAssignResource {
   equipmentId?: number | null
   currentClientName?: string | null
   currentProjectName?: string | null
+  currentProjectId?: number | null
 }
 const CONCURRENT_MODIFICATION_MESSAGE = 'Algunos recursos cambiaron desde que se cargaron. Recarga los registros antes de confirmar.'
 
@@ -177,6 +178,7 @@ function resourceToBulkAssign(resource: ResourceResponse, previous: BulkAssignRe
     equipmentId: resource.assignment?.equipment?.id,
     currentClientName: resource.assignment?.client.name ?? null,
     currentProjectName: resource.assignment?.project.name ?? null,
+    currentProjectId: resource.assignment?.project.id ?? null,
   }
 }
 

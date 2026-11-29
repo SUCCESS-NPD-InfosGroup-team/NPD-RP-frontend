@@ -2,9 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { BulkAssignRow, useBulkAssign } from '../../hooks/useBulkAssign'
 import { getResourcesApi } from '../../services/resources'
 import type { CatalogItem, Catalogs } from '../../services/resources.types'
-import { addDaysIso, todayIso } from '../../utils/dates'
+import { addDaysIso, formatShortDate, todayIso } from '../../utils/dates'
 import { formatResourceDateTime } from './resourceDetailView'
+import { isMoveToProject } from './bulkAssignmentView'
 import { Button } from '../ui/Button'
+import projectInfoIcon from '../../assets/bulk-assignment/step2-info.svg'
+import projectWarningIcon from '../../assets/bulk-assignment/step2-warning.svg'
+import previousProjectIcon from '../../assets/bulk-assignment/step2-source.svg'
 
 type BulkAssignmentController = ReturnType<typeof useBulkAssign>
 
@@ -37,7 +41,8 @@ function parseCatalogId(value: string): number | undefined {
   return Number.isSafeInteger(id) && id > 0 ? id : undefined
 }
 
-function formatConflictDate(value: string): string {
+function formatConflictDate(value: string | null | undefined): string {
+  if (!value) return 'fecha no disponible'
   return Number.isNaN(Date.parse(value)) ? value : formatResourceDateTime(value, 'UTC')
 }
 
@@ -48,6 +53,8 @@ function SelectControl({
   choices,
   disabled,
   error,
+  placeholder = 'Selecciona una opción',
+  visuallyHiddenLabel = false,
   onChange,
 }: {
   id: string
@@ -56,11 +63,13 @@ function SelectControl({
   choices: Array<{ value: string; label: string }>
   disabled: boolean
   error?: string
+  placeholder?: string
+  visuallyHiddenLabel?: boolean
   onChange: (value: string) => void
 }) {
   return (
     <label className="bulk-assignment-data__field" htmlFor={id}>
-      <span>{label}</span>
+      <span className={visuallyHiddenLabel ? 'sr-only' : undefined}>{label}</span>
       <select
         id={id}
         value={value}
@@ -69,7 +78,7 @@ function SelectControl({
         aria-describedby={error ? `${id}-error` : undefined}
         onChange={(event) => onChange(event.target.value)}
       >
-        <option value="">Selecciona una opción</option>
+        <option value="">{placeholder}</option>
         {choices.map((choice) => (
           <option key={choice.value} value={choice.value}>{choice.label}</option>
         ))}
@@ -85,6 +94,7 @@ function DateControl({
   value,
   disabled,
   error,
+  visuallyHiddenLabel = false,
   onChange,
 }: {
   id: string
@@ -92,11 +102,12 @@ function DateControl({
   value: string
   disabled: boolean
   error?: string
+  visuallyHiddenLabel?: boolean
   onChange: (value: string) => void
 }) {
   return (
     <label className="bulk-assignment-data__field" htmlFor={id}>
-      <span>{label}</span>
+      <span className={visuallyHiddenLabel ? 'sr-only' : undefined}>{label}</span>
       <input
         id={id}
         type="date"
@@ -156,6 +167,8 @@ export function BulkAssignmentDataStep({ assignment }: Readonly<BulkAssignmentDa
   const equipmentOptions = useMemo(() => options(catalogs?.equipment ?? []), [catalogs])
   const controlsDisabled = loading || Boolean(loadError)
   const { rows, updateRow } = assignment
+  const project = assignment.project
+  const movingPeople = assignment.selectedPeople.filter((person) => isMoveToProject(person, project))
   const canIdentifyConflicts = assignment.conflicts.length > 0
     && assignment.conflicts.every((conflict) => conflict.employeeId !== undefined
       && assignment.selectedPeople.some((person) => person.employeeId === conflict.employeeId))
@@ -191,10 +204,27 @@ export function BulkAssignmentDataStep({ assignment }: Readonly<BulkAssignmentDa
 
   return (
     <section className="bulk-assignment-data" aria-label="Datos de la asignación">
-      <div className="bulk-assignment-data__project">
-        <strong>{assignment.project?.name}</strong>
-        <span>{assignment.project?.client.name}</span>
-      </div>
+      {project && (
+        <aside className="bulk-assignment-data__project" role="note" aria-label="Información del proyecto">
+          <img src={projectInfoIcon} alt="" aria-hidden="true" />
+          <p>
+            Proyecto: <strong>{project.client.name} · {project.name}</strong>
+            {project.contractEndDate && <> · fin de contrato {formatShortDate(project.contractEndDate, true)}</>}.
+            {' '}Cada colaborador guarda su propio líder, rol y fecha final.
+          </p>
+        </aside>
+      )}
+      {movingPeople.length > 0 && (
+        <aside className="bulk-assignment-data__move-notice" role="note" aria-label="Cambio de proyecto">
+          <img src={projectWarningIcon} alt="" aria-hidden="true" />
+          <p>
+            <strong>
+              {movingPeople.length} colaborador{movingPeople.length === 1 ? '' : 'es'} {movingPeople.length === 1 ? 'cambia' : 'cambian'} de proyecto.
+            </strong>
+            {' '}Una persona está en un solo proyecto: al asignarla, sale del anterior. El cambio queda en la auditoría.
+          </p>
+        </aside>
+      )}
 
       {assignment.conflicts.length > 0 && !canIdentifyConflicts && (
         <div className="bulk-assignment-data__conflict" role="alert">
@@ -224,19 +254,9 @@ export function BulkAssignmentDataStep({ assignment }: Readonly<BulkAssignmentDa
       )}
 
       <section className="bulk-assignment-data__common" aria-labelledby="bulk-assignment-common-title">
-        <div className="bulk-assignment-data__section-heading">
-          <div>
-            <h3 id="bulk-assignment-common-title">Valores para todos</h3>
-            <p>Se pueden ajustar para cada colaborador en la tabla.</p>
-          </div>
-          <Button
-            variant="secondary"
-            disabled={assignment.rows.length === 0 || controlsDisabled}
-            onClick={assignment.applyDefaultsToAll}
-          >
-            Aplicar a todos
-          </Button>
-        </div>
+        <h3 id="bulk-assignment-common-title">
+          Valores para todos <span>· opcional</span>
+        </h3>
 
         {loading && <p className="bulk-assignment-data__notice" role="status">Cargando catálogos…</p>}
         {loadError && (
@@ -257,30 +277,23 @@ export function BulkAssignmentDataStep({ assignment }: Readonly<BulkAssignmentDa
             choices={leaderOptions}
             disabled={controlsDisabled || !leaderOptions.length}
             error={errorFor(assignment, 'leaderId')}
+            placeholder="Sin cambio"
             onChange={(value) => updateDefault('leaderId', value)}
           />
           <SelectControl
             id="bulk-default-role"
-            label="Rol en el cliente"
+            label="Rol en cliente"
             value={selectValue(assignment.defaults.clientRoleId)}
             choices={roleOptions}
             disabled={controlsDisabled}
             error={errorFor(assignment, 'clientRoleId')}
+            placeholder="Sin cambio"
             onChange={(value) => updateDefault('clientRoleId', value)}
-          />
-          <SelectControl
-            id="bulk-default-equipment"
-            label="Laptop"
-            value={selectValue(assignment.defaults.equipmentId)}
-            choices={equipmentOptions}
-            disabled={controlsDisabled}
-            error={errorFor(assignment, 'equipmentId')}
-            onChange={(value) => updateDefault('equipmentId', value)}
           />
           <div className="bulk-assignment-data__date-field">
             <DateControl
               id="bulk-default-end-date"
-              label="Fecha fin"
+              label="Fecha final"
               value={assignment.defaults.endDate ?? ''}
               disabled={controlsDisabled || Boolean(assignment.defaults.indefinite)}
               error={errorFor(assignment, 'endDate')}
@@ -303,44 +316,71 @@ export function BulkAssignmentDataStep({ assignment }: Readonly<BulkAssignmentDa
               <span>Indefinido</span>
             </label>
           </div>
+          <SelectControl
+            id="bulk-default-equipment"
+            label="Equipo / laptop"
+            value={selectValue(assignment.defaults.equipmentId)}
+            choices={equipmentOptions}
+            disabled={controlsDisabled}
+            error={errorFor(assignment, 'equipmentId')}
+            placeholder="Sin cambio"
+            onChange={(value) => updateDefault('equipmentId', value)}
+          />
         </div>
-        <p className="bulk-assignment-data__help">
-          Si no indicas fecha ni marcas indefinido, se usará la fecha fin del contrato del cliente.
-        </p>
+        <Button
+          className="bulk-assignment-data__apply"
+          variant="secondary"
+          disabled={assignment.rows.length === 0 || controlsDisabled}
+          onClick={assignment.applyDefaultsToAll}
+        >
+          Aplicar a todos
+        </Button>
       </section>
 
       <section className="bulk-assignment-data__members" aria-labelledby="bulk-assignment-members-title">
-        <h3 id="bulk-assignment-members-title">Por colaborador ({assignment.selectedCount})</h3>
+        <h3 id="bulk-assignment-members-title" className="sr-only">Por colaborador ({assignment.selectedCount})</h3>
         <div className="bulk-assignment-data__table-wrap">
           <table>
+            <colgroup>
+              <col style={{ width: '27%' }} />
+              <col style={{ width: '20%' }} />
+              <col style={{ width: '20%' }} />
+              <col style={{ width: '19%' }} />
+              <col style={{ width: '14%' }} />
+            </colgroup>
             <thead>
               <tr>
                 <th scope="col">Colaborador</th>
-                <th scope="col">Líder NPD</th>
-                <th scope="col">Rol en el cliente</th>
-                <th scope="col">Laptop</th>
-                <th scope="col">Fecha fin</th>
+                <th scope="col">Líder NPD <span className="bulk-assignment-data__required">*</span></th>
+                <th scope="col">Rol en cliente</th>
+                <th scope="col">Fecha final</th>
+                <th scope="col">Equipo / laptop</th>
               </tr>
             </thead>
             <tbody>
               {assignment.rows.map((row) => {
                 const person = assignment.selectedPeople.find((item) => item.employeeId === row.employeeId)
-                const source = person?.currentClientName && person.currentProjectName
-                  ? `Sale de ${person.currentClientName} · ${person.currentProjectName}`
+                const source = person && isMoveToProject(person, project)
+                  ? `Sale de ${person.currentClientName ?? 'No especificado'} · ${person.currentProjectName ?? 'Proyecto no especificado'}`
                   : undefined
                 const conflict = conflictsByEmployeeId.get(row.employeeId)
                 const versionError = errorFor(assignment, 'version', row.employeeId)
                 return (
-                  <tr className={conflict ? 'is-conflict' : undefined} key={row.employeeId}>
+                  <tr className={`${conflict ? 'is-conflict' : ''}${source ? ' has-source' : ''}`.trim() || undefined} key={row.employeeId}>
                     <th scope="row">
                       <strong>{row.name}</strong>
-                      <small>{row.employeeNumber}</small>
+                      <small>#{row.employeeNumber}</small>
                       {row.version === undefined && (
                         <small className="bulk-assignment-data__field-error" role="alert">
                           {versionError ?? 'Falta la versión del recurso. Recarga el roster antes de asignarlo.'}
                         </small>
                       )}
-                      {source && <small className="bulk-assignment-data__source">{source}</small>}
+                      {source && (
+                        <small className="bulk-assignment-data__source">
+                          <img src={previousProjectIcon} alt="" aria-hidden="true" />
+                          {source}
+                        </small>
+                      )}
                       {conflict && (
                         <>
                           <small className="bulk-assignment-data__conflict-detail">
@@ -362,6 +402,7 @@ export function BulkAssignmentDataStep({ assignment }: Readonly<BulkAssignmentDa
                       <SelectControl
                         id={`bulk-row-${row.employeeId}-leader`}
                         label={`Líder NPD para ${row.name}`}
+                        visuallyHiddenLabel
                         value={selectValue(row.leaderId)}
                         choices={leaderOptions}
                         disabled={controlsDisabled || !leaderOptions.length}
@@ -372,7 +413,8 @@ export function BulkAssignmentDataStep({ assignment }: Readonly<BulkAssignmentDa
                     <td>
                       <SelectControl
                         id={`bulk-row-${row.employeeId}-role`}
-                        label={`Rol en el cliente para ${row.name}`}
+                        label={`Rol en cliente para ${row.name}`}
+                        visuallyHiddenLabel
                         value={selectValue(row.clientRoleId)}
                         choices={roleOptions}
                         disabled={controlsDisabled}
@@ -381,41 +423,46 @@ export function BulkAssignmentDataStep({ assignment }: Readonly<BulkAssignmentDa
                       />
                     </td>
                     <td>
+                      <div className="bulk-assignment-data__row-date">
+                        <DateControl
+                          id={`bulk-row-${row.employeeId}-end-date`}
+                          label={`Fecha fin para ${row.name}`}
+                          visuallyHiddenLabel
+                          value={row.endDate ?? ''}
+                          disabled={controlsDisabled || Boolean(row.indefinite)}
+                          error={errorFor(assignment, 'endDate', row.employeeId)}
+                          onChange={(value) => assignment.updateRow(row.employeeId, {
+                            endDate: value || undefined,
+                            indefinite: value ? false : undefined,
+                          })}
+                        />
+                        <label className="bulk-assignment-data__checkbox bulk-assignment-data__checkbox--row" htmlFor={`bulk-row-${row.employeeId}-indefinite`}>
+                          <input
+                            id={`bulk-row-${row.employeeId}-indefinite`}
+                            type="checkbox"
+                            aria-label={`Indefinido para ${row.name}`}
+                            checked={row.indefinite === true}
+                            disabled={controlsDisabled}
+                            onChange={(event) => assignment.updateRow(row.employeeId, {
+                              indefinite: event.target.checked ? true : undefined,
+                              endDate: event.target.checked ? undefined : row.endDate,
+                            })}
+                          />
+                          <span className="sr-only">Indefinido para {row.name}</span>
+                        </label>
+                      </div>
+                    </td>
+                    <td>
                       <SelectControl
                         id={`bulk-row-${row.employeeId}-equipment`}
-                        label={`Laptop para ${row.name}`}
+                        label={`Equipo / laptop para ${row.name}`}
+                        visuallyHiddenLabel
                         value={selectValue(row.equipmentId)}
                         choices={equipmentOptions}
                         disabled={controlsDisabled}
                         error={errorFor(assignment, 'equipmentId', row.employeeId)}
                         onChange={(value) => updateRowValue(row, 'equipmentId', value)}
                       />
-                    </td>
-                    <td>
-                      <DateControl
-                        id={`bulk-row-${row.employeeId}-end-date`}
-                        label={`Fecha fin para ${row.name}`}
-                        value={row.endDate ?? ''}
-                        disabled={controlsDisabled || Boolean(row.indefinite)}
-                        error={errorFor(assignment, 'endDate', row.employeeId)}
-                        onChange={(value) => assignment.updateRow(row.employeeId, {
-                          endDate: value || undefined,
-                          indefinite: value ? false : undefined,
-                        })}
-                      />
-                      <label className="bulk-assignment-data__checkbox" htmlFor={`bulk-row-${row.employeeId}-indefinite`}>
-                        <input
-                          id={`bulk-row-${row.employeeId}-indefinite`}
-                          type="checkbox"
-                          checked={row.indefinite === true}
-                          disabled={controlsDisabled}
-                          onChange={(event) => assignment.updateRow(row.employeeId, {
-                            indefinite: event.target.checked ? true : undefined,
-                            endDate: event.target.checked ? undefined : row.endDate,
-                          })}
-                        />
-                        <span>Indefinido</span>
-                      </label>
                     </td>
                   </tr>
                 )

@@ -15,6 +15,10 @@ import { useNavigate } from 'react-router-dom';
 import { ArrivalsStrip } from '../../components/arribos/ArrivalsStrip';
 import { toRecursoFromArrival } from '../../components/arribos/arrivalsView';
 import { useOpenRegisterResource } from '../../components/recursos/registerProject';
+import selectionAssignIcon from '../../assets/bulk-assignment/selection-assign.svg';
+import selectionRemoveIcon from '../../assets/bulk-assignment/selection-remove.svg';
+import selectionExportIcon from '../../assets/bulk-assignment/selection-export.svg';
+import selectionCloseIcon from '../../assets/bulk-assignment/selection-close.svg';
 import { exportFileName, statusText, toExportRows } from './resourceExport';
 import './ResourcesPage.css';
 
@@ -101,7 +105,7 @@ function groupLabel(item: RecursoApi): string {
   return item.client?.name ?? 'Sin proyecto';
 }
 
-function toBulkAssignResource(resource: Recurso): BulkAssignResource {
+function toBulkAssignResource(resource: Recurso & { projectId?: number | null }): BulkAssignResource {
   const clientName = resource.cliente === 'Sin proyecto' || resource.cliente === 'No especificado'
     ? null
     : resource.cliente;
@@ -116,6 +120,7 @@ function toBulkAssignResource(resource: Recurso): BulkAssignResource {
     ...(resource.rol === 'Sin rol' ? {} : { clientRoleName: resource.rol }),
     currentClientName: clientName,
     currentProjectName: projectName,
+    currentProjectId: resource.projectId,
   };
 }
 
@@ -158,6 +163,7 @@ function toRecurso(item: RecursoApi): Recurso & {
   probationEndDate?: string;
   vacations?: Array<{startDate: string; endDate: string}>;
   raw?: RecursoApi;
+  projectId?: number | null;
 }{
   const raw = item as RecursoApi & {
     hireDate?: string;
@@ -192,6 +198,7 @@ function toRecurso(item: RecursoApi): Recurso & {
     rol: item.clientRole ?? 'Sin rol',
     cliente: groupLabel(item),
     proyecto: item.project?.name ?? 'Sin proyecto',
+    projectId: item.project?.id ?? item.projectId,
     liderNPD: item.leader?.name ?? 'Sin líder',
     nivel: item.level == null ? '—' : `N${item.level}`,
     estado: statusText(item.status),
@@ -401,7 +408,7 @@ useEffect(() => {
 
   const handleAssigned = (result: BulkAssignmentResponse) => {
     const changeText = result.moved === 1 ? 'cambia de proyecto' : 'cambian de proyecto';
-    setAssignmentToast(`${result.added} a ${result.project.name} · ${result.moved} ${changeText}`);
+    setAssignmentToast(`${result.added + result.moved} a ${result.project.name} · ${result.moved} ${changeText}`);
     assignment.clearSelection();
     setAssignmentPanelOpen(false);
     void fetchData();
@@ -1104,38 +1111,43 @@ useEffect(() => {
           aria-label="Acciones de selección"
           style={{ insetBlockEnd: 'calc(var(--opsbar-h) + var(--space-3))' }}
         >
-          <span style={{ fontFamily: FONT_DISPLAY, fontSize: 16, fontWeight: 600, marginRight: 4 }}>{selectedIds.size} seleccionados</span>
+          <span className="resource-selection-bar__count">
+            <strong>{selectedIds.size}</strong> {selectedIds.size === 1 ? 'seleccionado' : 'seleccionados'}
+          </span>
           <button
             type="button"
-            className="rp-btn-primary"
+            className="resource-selection-bar__button resource-selection-bar__primary"
             onClick={() => setAssignmentPanelOpen(true)}
-            style={{ height: 34, padding: '0 14px', border: 'none', background: C.primary, color: 'white', borderRadius: 4, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
           >
-            Asignar a proyecto…
+            <img src={selectionAssignIcon} alt="" aria-hidden="true" />
+            Asignar a proyecto
           </button>
           <button
             type="button"
+            className="resource-selection-bar__button"
             disabled
             title="Disponible en HU-08"
-            style={{ height: 34, padding: '0 14px', border: '1px solid rgba(255,255,255,0.35)', background: 'transparent', color: 'white', borderRadius: 4, fontSize: 13, fontWeight: 600, cursor: 'not-allowed', opacity: 0.7 }}
           >
+            <img src={selectionRemoveIcon} alt="" aria-hidden="true" />
             Quitar de proyecto
           </button>
           <button
             type="button"
-            className="rp-btn"
+            className="resource-selection-bar__button"
             disabled={exporting}
             onClick={() => void handleExportSelected()}
-            style={{ height: 34, padding: '0 14px', border: '1px solid rgba(255,255,255,0.45)', background: 'rgba(255,255,255,0.12)', color: 'white', borderRadius: 4, fontSize: 13, fontWeight: 600, cursor: exporting ? 'not-allowed' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            <Download size={14} /> {exporting ? 'Exportando…' : 'Exportar selección'}
+            <img src={selectionExportIcon} alt="" aria-hidden="true" />
+            {exporting ? 'Exportando…' : 'Exportar selección'}
           </button>
           <button
             type="button"
+            className="resource-selection-bar__close"
+            aria-label="Cerrar selección"
+            title="Cerrar selección"
             onClick={clearSelection}
-            style={{ background: 'none', border: 'none', color: 'white', textDecoration: 'underline', cursor: 'pointer', fontSize: 13, marginLeft: 4 }}
           >
-            Limpiar selección
+            <img src={selectionCloseIcon} alt="" aria-hidden="true" />
           </button>
         </div>
       )}

@@ -62,7 +62,17 @@ const result: BulkAssignmentResponse = {
   members: [],
 }
 
-function Harness({ withoutVersion = false }: { withoutVersion?: boolean } = {}) {
+function Harness({
+  withoutVersion = false,
+  withoutPreviousProject = false,
+  withoutPreviousProjectNames = false,
+  withoutContractEndDate = false,
+}: {
+  withoutVersion?: boolean
+  withoutPreviousProject?: boolean
+  withoutPreviousProjectNames?: boolean
+  withoutContractEndDate?: boolean
+} = {}) {
   const assignment = useBulkAssign({ assignMembers, loadResource })
   const { togglePerson, chooseProject } = assignment
 
@@ -75,17 +85,24 @@ function Harness({ withoutVersion = false }: { withoutVersion?: boolean } = {}) 
       ...(withoutVersion ? {} : { version: 3 }),
       leaderId: 755,
       clientRoleName: 'QA Funcional',
-      currentClientName: 'BANESCO',
-      currentProjectName: 'Programa de automatización',
+      ...(withoutPreviousProject
+        ? { currentProjectId: null, currentClientName: null, currentProjectName: null }
+        : withoutPreviousProjectNames
+          ? { currentProjectId: 42, currentClientName: null, currentProjectName: null }
+          : {
+            currentProjectId: 41,
+            currentClientName: 'BANESCO',
+            currentProjectName: 'Programa de automatización',
+          }),
     })
     chooseProject({
       id: 51,
       name: 'Copa Airlines - Comercial',
       client: { id: 4, name: 'COPA' },
       teamSize: 2,
-      contractEndDate: '2027-12-31',
+      contractEndDate: withoutContractEndDate ? null : '2027-12-31',
     })
-  }, [chooseProject, togglePerson, withoutVersion])
+  }, [chooseProject, togglePerson, withoutContractEndDate, withoutPreviousProject, withoutPreviousProjectNames, withoutVersion])
 
   return (
     <>
@@ -110,18 +127,27 @@ describe('BulkAssignmentDataStep', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Cargando catálogos')
     await waitFor(() => expect(screen.getAllByRole('option', { name: 'María Pérez' })).toHaveLength(2))
     expect(screen.getByText('Sale de BANESCO · Programa de automatización')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByLabelText('Rol en el cliente para Ana Torres')).toHaveValue('11'))
-    expect(screen.getByText(/fecha fin del contrato del cliente/)).toBeInTheDocument()
+    expect(screen.getByText('#1045')).toBeInTheDocument()
+    expect(screen.getByText('Líder NPD para Ana Torres')).toHaveClass('sr-only')
+    expect(screen.getByText('Fecha fin para Ana Torres')).toHaveClass('sr-only')
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Colaborador',
+      'Líder NPD *',
+      'Rol en cliente',
+      'Fecha final',
+      'Equipo / laptop',
+    ])
+    await waitFor(() => expect(screen.getByLabelText('Rol en cliente para Ana Torres')).toHaveValue('11'))
 
     fireEvent.change(screen.getByLabelText('Líder NPD'), { target: { value: '755' } })
-    fireEvent.change(screen.getByLabelText('Rol en el cliente'), { target: { value: '12' } })
-    fireEvent.change(screen.getByLabelText('Laptop'), { target: { value: '22' } })
-    fireEvent.change(screen.getByLabelText('Fecha fin'), { target: { value: '2027-10-31' } })
+    fireEvent.change(screen.getByLabelText('Rol en cliente'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Equipo / laptop'), { target: { value: '22' } })
+    fireEvent.change(screen.getByLabelText('Fecha final'), { target: { value: '2027-10-31' } })
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar a todos' }))
 
     expect(screen.getByLabelText('Líder NPD para Ana Torres')).toHaveValue('755')
-    expect(screen.getByLabelText('Rol en el cliente para Ana Torres')).toHaveValue('12')
-    expect(screen.getByLabelText('Laptop para Ana Torres')).toHaveValue('22')
+    expect(screen.getByLabelText('Rol en cliente para Ana Torres')).toHaveValue('12')
+    expect(screen.getByLabelText('Equipo / laptop para Ana Torres')).toHaveValue('22')
     expect(screen.getByLabelText('Fecha fin para Ana Torres')).toHaveValue('2027-10-31')
 
     fireEvent.change(screen.getByLabelText('Líder NPD para Ana Torres'), { target: { value: '756' } })
@@ -132,11 +158,12 @@ describe('BulkAssignmentDataStep', () => {
     render(<Harness />)
     await waitFor(() => expect(screen.getAllByRole('option', { name: 'María Pérez' })).toHaveLength(2))
 
-    fireEvent.change(screen.getByLabelText('Fecha fin'), { target: { value: '2027-10-31' } })
-    const [commonIndefinite, rowIndefinite] = screen.getAllByRole('checkbox', { name: 'Indefinido' })
+    fireEvent.change(screen.getByLabelText('Fecha final'), { target: { value: '2027-10-31' } })
+    const commonIndefinite = screen.getByRole('checkbox', { name: 'Indefinido' })
+    const rowIndefinite = screen.getByRole('checkbox', { name: 'Indefinido para Ana Torres' })
     fireEvent.click(commonIndefinite)
-    expect(screen.getByLabelText('Fecha fin')).toBeDisabled()
-    expect(screen.getByLabelText('Fecha fin')).toHaveValue('')
+    expect(screen.getByLabelText('Fecha final')).toBeDisabled()
+    expect(screen.getByLabelText('Fecha final')).toHaveValue('')
 
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar a todos' }))
     expect(rowIndefinite).toBeChecked()
@@ -168,6 +195,31 @@ describe('BulkAssignmentDataStep', () => {
     await waitFor(() => expect(getCatalogs).toHaveBeenCalledTimes(1))
     await act(async () => resolveCatalogs(catalogs))
     expect(await screen.findAllByRole('option', { name: 'Luis Gómez' })).toHaveLength(2)
+  })
+
+  it('shows the project context and a move warning only when a collaborator changes project', async () => {
+    const { unmount } = render(<Harness />)
+    await waitFor(() => expect(screen.getAllByRole('option', { name: 'María Pérez' })).toHaveLength(2))
+
+    expect(screen.getByRole('note', { name: 'Información del proyecto' })).toHaveTextContent(
+      'Proyecto: COPA · Copa Airlines - Comercial · fin de contrato 31 dic 2027. Cada colaborador guarda su propio líder, rol y fecha final.',
+    )
+    expect(screen.getByRole('note', { name: 'Cambio de proyecto' })).toHaveTextContent(
+      '1 colaborador cambia de proyecto. Una persona está en un solo proyecto: al asignarla, sale del anterior. El cambio queda en la auditoría.',
+    )
+    unmount()
+
+    render(<Harness withoutPreviousProject withoutContractEndDate />)
+    await waitFor(() => expect(screen.getAllByRole('option', { name: 'María Pérez' })).toHaveLength(2))
+    expect(screen.getByRole('note', { name: 'Información del proyecto' })).not.toHaveTextContent('fin de contrato')
+    expect(screen.queryByRole('note', { name: 'Cambio de proyecto' })).not.toBeInTheDocument()
+  })
+
+  it('shows a source chip when an inactive previous project has no names', async () => {
+    render(<Harness withoutPreviousProjectNames />)
+    await waitFor(() => expect(screen.getAllByRole('option', { name: 'María Pérez' })).toHaveLength(2))
+
+    expect(screen.getByText('Sale de No especificado · Proyecto no especificado')).toBeInTheDocument()
   })
 
   it('marks identified conflict rows and reloads the updated resource before retrying', async () => {

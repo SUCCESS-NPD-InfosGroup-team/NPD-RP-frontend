@@ -110,10 +110,12 @@ function Harness({
   open = true,
   onClose = vi.fn(),
   onAssigned,
+  withPreviousProject = false,
 }: {
   open?: boolean
   onClose?: () => void
   onAssigned?: (result: BulkAssignmentResponse) => void
+  withPreviousProject?: boolean
 }) {
   const assignment = useBulkAssign()
   const { togglePerson } = assignment
@@ -125,8 +127,15 @@ function Harness({
       statusCode: 'ACTIVO',
       version: 3,
       leaderId: 755,
+      ...(withPreviousProject
+        ? {
+            currentProjectId: 41,
+            currentClientName: 'BANESCO',
+            currentProjectName: 'Programa de automatización (DEYEL)',
+          }
+        : {}),
     })
-  }, [togglePerson])
+  }, [togglePerson, withPreviousProject])
   return <BulkAssignmentPanel open={open} assignment={assignment} onClose={onClose} onAssigned={onAssigned} />
 }
 
@@ -162,7 +171,7 @@ describe('BulkAssignmentPanel · project step', () => {
     expect(body).not.toContainElement(footer)
     expect(body?.nextElementSibling).toBe(footer)
     expect(nextButton).toBeDisabled()
-    expect(screen.getByText('Elige un proyecto para 1 colaboradores')).toBeInTheDocument()
+    expect(screen.getByText('Elige un proyecto para 1 colaborador')).toBeInTheDocument()
 
     expect(api.listClients).toHaveBeenCalledTimes(1)
     expect(api.listClientProjects).toHaveBeenCalledTimes(2)
@@ -190,6 +199,18 @@ describe('BulkAssignmentPanel · project step', () => {
     expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the total assigned count in the footer when moving an existing collaborator', async () => {
+    render(<Harness withPreviousProject />)
+    await screen.findByText('Programa de automatización (DEYEL)')
+
+    fireEvent.click(screen.getByRole('radio', { name: /Copa Airlines - Comercial/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+
+    await screen.findByRole('region', { name: 'Datos de la asignación' })
+    expect(screen.getByRole('dialog').querySelector('.bulk-assignment-panel__footer p')?.textContent)
+      .toContain('1 a Copa Airlines - Comercial · 1 cambia de proyecto')
   })
 
   it('shows loading and empty states, and reuses the loaded project cache when reopened', async () => {

@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, Search, X } from 'lucide-react'
+import { ArrowRight, Search } from 'lucide-react'
 import { getProjectsApi } from '../../services/projects'
 import type { Client, ClientProject, Project } from '../../services/projects.types'
 import type { BulkAssignmentResponse } from '../../services/bulkAssignment.types'
 import { formatShortDate } from '../../utils/dates'
 import { useBulkAssign, type BulkAssignProject } from '../../hooks/useBulkAssign'
+import { isMoveToProject } from './bulkAssignmentView'
 import { BulkAssignmentDataStep } from './BulkAssignmentDataStep'
 import { NewProjectModal } from '../proyectos/NewProjectModal'
 import { Button } from '../ui/Button'
+import panelCloseIcon from '../../assets/bulk-assignment/step2-panel-close.svg'
+import assignmentCheckIcon from '../../assets/bulk-assignment/step2-check.svg'
 import './BulkAssignmentPanel.css'
 
 type BulkAssignmentController = ReturnType<typeof useBulkAssign>
@@ -199,6 +202,7 @@ export function BulkAssignmentPanel({
 
   const isProjectStep = assignment.step === 'project'
   const visibleProjectCount = groups.reduce((count, group) => count + group.projects.length, 0)
+  const movedCount = assignment.selectedPeople.filter((person) => isMoveToProject(person, assignment.project)).length
 
   return (
     <div className="bulk-assignment-panel__layer">
@@ -237,7 +241,7 @@ export function BulkAssignmentPanel({
             aria-label="Cerrar asignación"
             onClick={onClose}
           >
-            <X aria-hidden="true" />
+            <img src={panelCloseIcon} alt="" aria-hidden="true" />
           </button>
         </header>
 
@@ -254,7 +258,7 @@ export function BulkAssignmentPanel({
               <div className="bulk-assignment-panel__project-toolbar">
                 <label className="bulk-assignment-panel__search">
                   <Search aria-hidden="true" />
-                  <span className="visually-hidden">Buscar proyecto</span>
+                  <span className="sr-only">Buscar proyecto</span>
                   <input
                     type="search"
                     placeholder="Cliente o proyecto"
@@ -358,8 +362,13 @@ export function BulkAssignmentPanel({
             {isProjectStep
               ? (selectedProject
                 ? `${assignment.selectedCount} a ${selectedProject.name}`
-                : `Elige un proyecto para ${assignment.selectedCount} colaboradores`)
-              : `${assignment.selectedCount} colaboradores · ${assignment.project?.name ?? ''}`}
+                : `Elige un proyecto para ${assignment.selectedCount} colaborador${assignment.selectedCount === 1 ? '' : 'es'}`)
+              : (
+                <>
+                  <strong>{assignment.selectedCount}</strong> a {assignment.project?.name ?? ''} ·{' '}
+                  <strong>{movedCount}</strong> {movedCount === 1 ? 'cambia de proyecto' : 'cambian de proyecto'}
+                </>
+              )}
           </p>
           {isProjectStep ? (
             <div className="bulk-assignment-panel__footer-actions">
@@ -375,7 +384,11 @@ export function BulkAssignmentPanel({
           ) : (
             <div className="bulk-assignment-panel__footer-actions">
               <Button variant="secondary" onClick={assignment.backToProjectStep}>Atrás</Button>
-              <Button disabled={assignment.isSubmitting || assignment.selectedCount === 0} onClick={() => void handleAssign()}>
+              <Button
+                icon={<img src={assignmentCheckIcon} alt="" aria-hidden="true" />}
+                disabled={assignment.isSubmitting || assignment.selectedCount === 0}
+                onClick={() => void handleAssign()}
+              >
                 {assignment.isSubmitting ? 'Asignando…' : `Asignar ${assignment.selectedCount}`}
               </Button>
             </div>

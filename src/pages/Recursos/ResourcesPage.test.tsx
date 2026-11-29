@@ -3,12 +3,22 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ResourcesPage } from './ResourcesPage';
 import { searchAllRecursos, searchRecursos } from '../../services/api';
+import { bulkAssignmentApi } from '../../services/bulkAssignment.api';
+import type { BulkAssignmentResponse } from '../../services/bulkAssignment.types';
 import { getProjectsApi, type ProjectsApi } from '../../services/projects';
 import { getResourcesApi, type ResourcesApi } from '../../services/resources';
 import { buildResource, buildResourceSearchResponse, resourceSearchResponse } from '../../test/fixtures/resourceSearch';
 import type { ResourceSearchResponse } from '../../types';
 
 vi.mock('../../services/api', () => ({ searchRecursos: vi.fn(), searchAllRecursos: vi.fn() }));
+vi.mock('../../services/bulkAssignment.api', () => ({
+  bulkAssignmentApi: { assignMembers: vi.fn() },
+  BulkAssignmentApiError: class extends Error {
+    readonly status = 500;
+    readonly code = 'API_ERROR';
+    readonly problem = undefined;
+  },
+}));
 vi.mock('../../services/projects', () => ({ getProjectsApi: vi.fn() }));
 vi.mock('../../services/resources', () => ({ getResourcesApi: vi.fn() }));
 
@@ -45,12 +55,30 @@ const mockedSearch = vi.mocked(searchRecursos);
 const mockedSearchAll = vi.mocked(searchAllRecursos);
 let listClients: ReturnType<typeof vi.fn>;
 let listClientProjects: ReturnType<typeof vi.fn>;
+const mockedAssignMembers = vi.mocked(bulkAssignmentApi.assignMembers);
+const selectionCountMatcher = (_content: string, element: Element | null) =>
+  element?.classList.contains('resource-selection-bar__count') ?? false;
+const assignmentResult: BulkAssignmentResponse = {
+  project: { id: 41, name: 'DEYEL' },
+  assigned: 1,
+  added: 0,
+  moved: 1,
+  members: [{
+    id: 1,
+    name: 'Ana Torres',
+    previousProject: { id: 1, name: 'DEYEL' },
+    endDate: '2026-12-31',
+    indefinite: false,
+    version: 4,
+  }],
+};
 
 beforeEach(() => {
   auth.isAdmin = true;
   arrivals.getStrip.mockReset().mockResolvedValue({ windowDays: 30, total: 3, nearest: [] });
   mockedSearch.mockReset().mockResolvedValue(resourceSearchResponse);
   mockedSearchAll.mockReset().mockResolvedValue(resourceSearchResponse.items);
+  mockedAssignMembers.mockReset().mockResolvedValue(assignmentResult);
   saveAs.mockReset();
   xlsx.json_to_sheet.mockClear();
   listClients = vi.fn().mockResolvedValue([{ id: '3', name: 'BANESCO', isInternal: false, active: true }]);
@@ -59,6 +87,19 @@ beforeEach(() => {
   vi.mocked(getResourcesApi).mockResolvedValue({
     getNpdLeads: vi.fn().mockResolvedValue([{ id: 755, name: 'Lorena Batista' }]),
     getClientRoles: vi.fn().mockResolvedValue([{ id: 7, name: 'QA Funcional' }]),
+    getCatalogs: vi.fn().mockResolvedValue({
+      jobTitles: [],
+      positions: [],
+      businessUnits: [],
+      workModes: [],
+      genders: [],
+      talentReviews: [],
+      clientRoles: [{ id: 7, name: 'QA' }],
+      equipment: [],
+      terminationReasons: [],
+      npdLeads: [{ id: 1, name: 'Lorena' }],
+      statuses: [],
+    }),
   } as unknown as ResourcesApi);
 });
 
@@ -127,7 +168,7 @@ describe('ResourcesPage (HU-03)', () => {
     renderPage();
 
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar Ana Torres' }));
-    expect(screen.getByText('1 seleccionados')).toBeInTheDocument();
+    expect(screen.getByText(selectionCountMatcher)).toHaveTextContent('1 seleccionado');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -410,18 +451,18 @@ describe('ResourcesPage · BUG-03 edit', () => {
   });
 
   describe('ResourcesPage · BUG-36 bulk selection bar & role visibility', () => {
-  it('shows Asignar a proyecto, Quitar de proyecto and Exportar selección and exports only selected rows', async () => {
+  it('shows the Figma action icons, exports selected rows, and clears selection with the close button', async () => {
     renderPage();
     await screen.findByText('#1045');
 
     const rowCheckbox = screen.getByRole('checkbox', { name: /Seleccionar Ana Torres/i });
     fireEvent.click(rowCheckbox);
 
-    expect(screen.getByText('1 seleccionados')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Asignar a proyecto…' })).toBeEnabled();
+    expect(screen.getByText(selectionCountMatcher)).toHaveTextContent('1 seleccionado');
+    expect(screen.getByRole('button', { name: 'Asignar a proyecto' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Quitar de proyecto' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Exportar selección' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Limpiar selección' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Cerrar selección' })).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Exportar selección' }));
     await waitFor(() =>
@@ -431,8 +472,26 @@ describe('ResourcesPage · BUG-03 edit', () => {
       expect.objectContaining({ 'N° Empleado': '1045', Nombre: 'Ana Torres' }),
     ]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Limpiar selección' }));
-    expect(screen.queryByText('1 seleccionados')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar selección' }));
+    expect(screen.queryByText(selectionCountMatcher)).not.toBeInTheDocument();
+  });
+
+  it('closes the assignment panel and shows the result notice after success', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar Ana Torres' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar a proyecto' }));
+
+    await screen.findByRole('dialog', { name: 'Asignar a proyecto' });
+    fireEvent.click(screen.getByRole('radio', { name: /DEYEL/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    await screen.findByRole('region', { name: 'Datos de la asignación' });
+    await screen.findAllByRole('option', { name: 'Lorena' });
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar 1' }));
+
+    expect(await screen.findByText('1 a DEYEL · 1 cambia de proyecto')).toBeInTheDocument();
+    expect(mockedAssignMembers).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog', { name: 'Asignar a proyecto' })).not.toBeInTheDocument();
+    expect(screen.queryByText(selectionCountMatcher)).not.toBeInTheDocument();
   });
 
   it('hides bulk selection checkboxes for non-admin roles in both Roster and Tabla views', async () => {
