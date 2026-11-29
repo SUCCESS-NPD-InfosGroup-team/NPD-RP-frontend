@@ -186,9 +186,14 @@ function UsersAdministration() {
         </div>
         <Button ref={createUserButtonRef} icon={<PlusIcon />} onClick={() => { setNotice(''); setDrawerOpen(true) }}>Crear usuario</Button>
       </header>
-      {notice && <output className="users-page__banner">{notice}</output>}
+      {notice && (
+        <output className="users-page__toast" role="status">
+          <CheckIcon />
+          <span>{notice}</span>
+        </output>
+      )}
       {roleNotice && (
-        <output className="users-page__role-notice" role="status">
+        <output className="users-page__toast users-page__role-notice" role="status">
           <CheckIcon />
           <span>
             {roleNotice.fullName} ahora es {roleNotice.role}.

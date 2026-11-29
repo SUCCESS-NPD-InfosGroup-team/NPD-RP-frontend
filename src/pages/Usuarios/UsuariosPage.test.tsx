@@ -139,6 +139,18 @@ describe('UsuariosPage', () => {
     expect(mockedApi.listUsers).toHaveBeenCalledOnce()
   })
 
+  it('shows a saved-name confirmation as a toast', async () => {
+    mockedApi.updateUser.mockResolvedValueOnce({ ...users[0], fullName: 'Ana Ríos', version: 1 })
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Ana María Ríos' }))
+    fireEvent.change(await screen.findByLabelText('Nombre completo *'), { target: { value: 'Ana Ríos' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    const toast = await screen.findByRole('status')
+    expect(toast).toHaveClass('users-page__toast')
+    expect(toast).toHaveTextContent('Se guardaron los cambios de Ana Ríos.')
+  })
+
   it('shows the changed-role notice with the linked employee and collaborator count', async () => {
     mockedApi.updateUser.mockResolvedValueOnce({
       ...users[0],
@@ -154,6 +166,7 @@ describe('UsuariosPage', () => {
 
     const collaboratorsLink = await screen.findByRole('link', { name: 'Ver sus colaboradores' })
     expect(document.querySelector('.users-page__role-notice')).toHaveTextContent('Ana María Ríos ahora es Customer Success. Reasigna sus 3 colaboradores a otro líder.')
+    expect(collaboratorsLink.closest('output')).toHaveClass('users-page__toast')
     expect(collaboratorsLink).toHaveAttribute('title', 'Registro de empleado 18')
   })
 
