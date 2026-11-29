@@ -197,6 +197,27 @@ describe('bulkAssignmentApi', () => {
     })
   })
 
+  it('accepts concurrent modification details when audit metadata is absent', async () => {
+    const conflict = {
+      code: 'CONCURRENT_MODIFICATION',
+      members: [{
+        employeeId: 890,
+        index: 0,
+        currentVersion: 3,
+        updatedAt: null,
+      }],
+    }
+    fetchMock.mockResolvedValue(jsonResponse(conflict, 409))
+
+    await expect(bulkAssignmentApi.assignMembers(7, {
+      members: [{ employeeId: 890, version: 2 }],
+    })).rejects.toMatchObject({
+      status: 409,
+      code: 'CONCURRENT_MODIFICATION',
+      problem: conflict,
+    })
+  })
+
   it('surfaces a missing project as the backend 404 shape', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ code: 'NOT_FOUND' }, 404))
 
@@ -223,13 +244,14 @@ describe('bulkAssignmentApi', () => {
   })
 
   it('surfaces invalid error response bodies instead of treating them as success', async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 503 }))
+    fetchMock.mockResolvedValue(jsonResponse({ error: 'upstream failure' }, 503))
     const request = bulkAssignmentApi.getCandidates(7)
 
     await expect(request).rejects.toBeInstanceOf(BulkAssignmentApiError)
     await expect(request).rejects.toMatchObject({
       status: 503,
-      code: 'API_ERROR',
+      code: 'INVALID_PROBLEM_DETAILS',
+      message: 'El servidor devolvió un error HTTP 503 con formato no válido.',
     })
   })
 })

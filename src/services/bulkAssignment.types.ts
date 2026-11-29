@@ -75,8 +75,8 @@ export interface BulkAssignmentConflictMember {
   employeeId: number
   index: number
   currentVersion: number
-  updatedBy: string
-  updatedAt: string
+  updatedBy?: string | null
+  updatedAt?: string | null
 }
 
 export interface BulkAssignmentProblemDetails {

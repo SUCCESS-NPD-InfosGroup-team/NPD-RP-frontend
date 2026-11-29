@@ -48,8 +48,8 @@ function isConflictMember(value: unknown): value is NonNullable<BulkAssignmentPr
     && Number.isSafeInteger(value.index)
     && value.index >= 0
     && typeof value.currentVersion === 'number'
-    && typeof value.updatedBy === 'string'
-    && typeof value.updatedAt === 'string'
+    && (value.updatedBy === undefined || value.updatedBy === null || typeof value.updatedBy === 'string')
+    && (value.updatedAt === undefined || value.updatedAt === null || typeof value.updatedAt === 'string')
 }
 
 function parseProblemDetails(value: unknown): BulkAssignmentProblemDetails | undefined {
@@ -88,7 +88,7 @@ async function readResponse<T>(response: Response): Promise<T> {
   if (!problem) {
     throw new BulkAssignmentApiError(response.status, {
       code: 'INVALID_PROBLEM_DETAILS',
-      detail: 'El servidor devolvió un error con formato no válido.',
+      detail: `El servidor devolvió un error HTTP ${response.status} con formato no válido.`,
     })
   }
   throw new BulkAssignmentApiError(response.status, problem)

@@ -225,8 +225,7 @@ describe('useBulkAssign', () => {
       employeeId: 890,
       index: 0,
       currentVersion: 3,
-      updatedBy: 'María Pérez',
-      updatedAt: '2026-10-07T09:12:00Z',
+      updatedAt: null,
     }
     assignMembers.mockRejectedValue(new BulkAssignmentApiError(409, {
       code: 'CONCURRENT_MODIFICATION',
