@@ -1,7 +1,7 @@
 import type { ApiError } from '../../services/projects.types'
 import type { ResourceRequest, ResourceResponse, ResourceSituationCode, ResourceStatusCode, StatusOption } from '../../services/resources.types'
 import { addDaysIso, fromIsoDate, todayIso, toIsoDate } from '../../utils/dates'
-import type { ProjectChoice } from './registerProject'
+import { NO_PROJECT, type ProjectChoice } from './registerProject'
 
 /** Probation ends on day 90 counted from the contract start date (generated column in the DB) */
 export const PROBATION_DAYS = 90
@@ -167,11 +167,46 @@ function assignmentRules(values: ResourceFormValues, today: string): Rule[] {
   ]
 }
 
-export function validateResourceForm(values: ResourceFormValues, today: string): FieldErrors {
+const PATH_TO_KEY: Partial<Record<string, keyof ResourceFormValues>> = {
+  jobTitleId: 'jobTitleId',
+  positionId: 'positionId',
+  businessUnitId: 'businessUnitId',
+  workModeId: 'workModeId',
+  genderId: 'genderId',
+  talentReviewId: 'talentReviewId',
+  'termination.reasonId': 'terminationReasonId',
+  'assignment.clientId': 'clientId',
+  'assignment.projectId': 'projectId',
+  'assignment.leaderId': 'leaderId',
+  'assignment.clientRoleId': 'clientRoleId',
+  'assignment.equipmentId': 'equipmentId',
+}
+
+function isFieldStillEmpty(values: ResourceFormValues, path: string): boolean{
+  const key = PATH_TO_KEY[path]
+  if(!key) return false
+  const value = values[key]
+  return typeof value === 'string' && value.trim() === ''
+}
+
+
+export function validateResourceForm(
+  values: ResourceFormValues,
+  today: string,
+  fieldsToFix: readonly string[] = [],
+): FieldErrors{
   const rules = personRules(values)
-  if (values.status === 'BAJA') rules.push(...terminationRules(values))
-  else if (values.withProject) rules.push(...assignmentRules(values, today))
-  return collectErrors(rules)
+  const terminated = values.status === 'BAJA'
+  if (terminated) rules.push( ...terminationRules(values))
+    else if(values.withProject) rules.push( ...assignmentRules(values, today))
+      for (const path of fieldsToFix) {
+    if (path.startsWith('termination.') && !terminated) continue
+    if (path.startsWith('assignment.') && (terminated || !values.withProject)) continue
+    if (isFieldStillEmpty(values, path)) {
+      rules.push([path, NOT_SPECIFIED_MESSAGE])
+    }
+  }
+      return collectErrors(rules)
 }
 
 function isSmallint(value: string): boolean {
@@ -243,6 +278,25 @@ export function withProjectChoice(values: ResourceFormValues, choice: ProjectCho
   return { ...values, withProject: true, clientId: choice.project.client.id, projectId: choice.project.id }
 }
 
+/** Builds the initial ProjectChoice from GET /planner/resources/{id} for edit mode (CA-09) */
+export function projectChoiceFromResource(resource: ResourceResponse): ProjectChoice {
+  const assignment = resource.assignment
+  const fix = new Set(resource.fieldsToFix)
+  if (!assignment || fix.has('assignment.projectId') || fix.has('assignment.clientId')) {
+    return NO_PROJECT
+  }
+  return {
+    kind: 'project',
+    project: {
+      id: String(assignment.project.id),
+      name: assignment.project.name,
+      client: { id: String(assignment.client.id), name: assignment.client.name },
+      teamSize: 0,
+      contractEndDate: assignment.project.contractEndDate ?? null,
+    },
+  }
+}
+
 /** Preview only: the backend calculates and stores the real situation */
 export function previewSituation(values: ResourceFormValues): StatusOption<ResourceSituationCode> {
   if (values.status !== 'BAJA' && values.withProject && values.projectId) return { code: 'ASIGNADO', label: 'Asignado' }
@@ -267,29 +321,31 @@ const dateText = (iso: string | null | undefined) => (iso ? fromIsoDate(iso) : '
 export function fromResourceResponse(resource: ResourceResponse): ResourceFormValues {
   const fix = new Set(resource.fieldsToFix)
   const assignment = resource.assignment
-  const projectToFix = fix.has('assignment.projectId')
+  const projectToFix = fix.has('assignment.projectId') || fix.has('assignment.clientId')
+  const cleanId = (path: string, item: { id: number } | null | undefined) => (fix.has(path) ? '' : idText(item))
+
   return {
     employeeNumber: resource.employeeNumber,
     name: resource.name,
     email: resource.email ?? '',
-    jobTitleId: idText(resource.jobTitle),
-    positionId: idText(resource.position),
+    jobTitleId: cleanId('jobTitleId', resource.jobTitle),
+    positionId: cleanId('positionId', resource.position),
     level: resource.level == null ? '' : String(resource.level),
-    businessUnitId: idText(resource.businessUnit),
-    workModeId: fix.has('workModeId') ? '' : idText(resource.workMode),
-    genderId: idText(resource.gender),
-    talentReviewId: idText(resource.talentReview),
+    businessUnitId: cleanId('businessUnitId', resource.businessUnit),
+    workModeId: cleanId('workModeId', resource.workMode),
+    genderId: cleanId('genderId', resource.gender),
+    talentReviewId: cleanId('talentReviewId', resource.talentReview),
     hireDate: dateText(resource.hireDate),
     onProbation: resource.onProbation,
     status: resource.status.code,
     terminationDate: dateText(resource.termination?.date),
-    terminationReasonId: idText(resource.termination?.reason),
+    terminationReasonId: cleanId('termination.reasonId', resource.termination?.reason),
     withProject: assignment !== null,
     clientId: assignment && !projectToFix ? idText(assignment.client) : '',
     projectId: assignment && !projectToFix ? idText(assignment.project) : '',
-    leaderId: idText(assignment?.leader),
-    clientRoleId: idText(assignment?.clientRole),
-    equipmentId: idText(assignment?.equipment),
+    leaderId: cleanId('assignment.leaderId', assignment?.leader),
+    clientRoleId: cleanId('assignment.clientRoleId', assignment?.clientRole),
+    equipmentId: cleanId('assignment.equipmentId', assignment?.equipment),
     endDate: dateText(assignment?.endDate),
     indefinite: assignment?.indefinite ?? false,
     clientContactEmail: assignment?.clientContactEmail ?? '',

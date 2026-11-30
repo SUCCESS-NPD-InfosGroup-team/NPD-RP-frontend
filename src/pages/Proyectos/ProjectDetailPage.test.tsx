@@ -435,4 +435,21 @@ describe('ProjectDetailPage', () => {
     await waitFor(() => expect(mockedProjectDetailApi.getProject).toHaveBeenCalledTimes(2))
     expect(await screen.findByRole('heading', { name: 'Caja de Ahorros' })).toBeInTheDocument()
   })
+
+  it('navigates to /recursos/:id/editar with project context when clicking Editar on a member (CA-09)', async () => {
+    render(
+      <MemoryRouter initialEntries={['/proyectos/8']}>
+        <Routes>
+          <Route path="/proyectos/:projectId" element={<ProjectDetailPage />} />
+          <Route path="/recursos/:resourceId/editar" element={<h1>Editar miembro</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const row = await screen.findByRole('row', { name: /José Samudio/ })
+    fireEvent.click(within(row).getByRole('button', { name: 'Editar' }))
+
+    expect(await screen.findByRole('heading', { name: 'Editar miembro' })).toBeInTheDocument()
+  })
 })
+
