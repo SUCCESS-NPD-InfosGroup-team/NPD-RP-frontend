@@ -185,10 +185,27 @@ describe('EditarRecursoPage (HU-02, BUG-03)', () => {
     expect(screen.getByText('Formulario 1045')).toBeInTheDocument();
     expect(form.last?.projectChoice).toBeUndefined();
   });
-
   it('goes back to the roster when cancelled', () => {
     renderAt('/recursos/1045/editar');
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(screen.getByRole('heading', { name: 'Roster' })).toBeInTheDocument();
+  });
+
+  it('shows project breadcrumb and returns to the project when opened from project context (CA-09)', () => {
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/recursos/1045/editar', state: { fromProject: { id: 8, name: 'Caja de Ahorros' } } }]}>
+        <Routes>
+          <Route path="/proyectos/:projectId" element={<h1>Detalle Caja de Ahorros</h1>} />
+          <Route path="/recursos/:resourceId/editar" element={<EditarRecursoPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const breadcrumb = screen.getByRole('navigation', { name: 'Ruta' });
+    expect(within(breadcrumb).getByRole('link', { name: 'Proyectos' })).toHaveAttribute('href', '/proyectos');
+    expect(within(breadcrumb).getByRole('link', { name: 'Caja de Ahorros' })).toHaveAttribute('href', '/proyectos/8');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(screen.getByRole('heading', { name: 'Detalle Caja de Ahorros' })).toBeInTheDocument();
   });
 });

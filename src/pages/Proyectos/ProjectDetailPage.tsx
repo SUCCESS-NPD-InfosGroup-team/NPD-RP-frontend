@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Download, Pencil, Plus, RotateCcw, UserRoundPlus, UsersRound } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { canCreateProjects } from '../../components/layout/roleNavigation'
 import { ProjectManagementActions } from '../../components/proyectos/ProjectManagementActions'
@@ -203,7 +203,7 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
         {empty ? (
           <EmptyTeam project={project} />
         ) : (
-          <TeamTable members={members} />
+          <TeamTable project={project} members={members} />
         )}
       </section>
     </section>
@@ -438,7 +438,8 @@ function ProjectTimeline({
   )
 }
 
-function TeamTable({ members }: Readonly<{ members: ProjectDetailMember[] }>) {
+function TeamTable({ project, members }: Readonly<{ project: ProjectDetail; members: ProjectDetailMember[] }>) {
+  const navigate = useNavigate()
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set())
   const selectAllRef = useRef<HTMLInputElement>(null)
   const selectedCount = members.filter((member) => selectedIds.has(member.id)).length
@@ -552,7 +553,11 @@ function TeamTable({ members }: Readonly<{ members: ProjectDetailMember[] }>) {
                   {member.clientContactEmail ?? '—'}
                 </td>
                 <td>
-                  <button className="project-detail__edit" type="button" disabled title="Disponible próximamente">
+                  <button
+                    className="project-detail__edit"
+                    type="button"
+                    onClick={() => navigate(`/recursos/${member.id}/editar`, { state: { fromProject: { id: project.id, name: project.name } } })}
+                  >
                     <Pencil aria-hidden="true" /> Editar
                   </button>
                 </td>
