@@ -19,6 +19,19 @@ export const NO_PROJECT_PARAM = 'ninguno'
 
 const REGISTER_PATH = '/recursos/nuevo'
 
+/** «Registrar Líder NPD» (SCRUM-242): step 2 for an NPD lead, without project */
+export const NPD_LEAD_REGISTER_PATH = '/recursos/nuevo/lider-npd'
+
+/** «Ver sus colaboradores» (SCRUM-242) opens the roster filtered by that NPD lead */
+export const LEADER_PARAM = 'liderNPD'
+
+export function leaderCollaboratorsPath(leaderId: number | string): string {
+  return `/recursos?${LEADER_PARAM}=${encodeURIComponent(String(leaderId))}`
+}
+
+/** Its stepper: «1 · Proyecto · 2 · Datos del Líder NPD» */
+export const NPD_LEAD_STEPS = ['Proyecto', 'Datos del Líder NPD'] as const
+
 /** Step 2 URL for a choice: /recursos/nuevo?proyecto=41 or ?proyecto=ninguno */
 export function registerResourcePath(choice: ProjectChoice): string {
   const value = choice.kind === 'none' ? NO_PROJECT_PARAM : choice.project.id

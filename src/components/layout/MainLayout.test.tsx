@@ -26,10 +26,11 @@ vi.mock('../../pages/Recursos/ResourcesPage', () => ({
 
 // Step 1 of «Registrar recurso» (SCRUM-84): its own tests cover the drawer
 vi.mock('../recursos/ProjectPickerDrawer', () => ({
-  ProjectPickerDrawer: ({ open, onContinue, onClose }: { open: boolean; onContinue: (choice: { kind: 'none' }) => void; onClose: () => void }) => (
+  ProjectPickerDrawer: ({ open, onContinue, onRegisterNpdLead, onClose }: { open: boolean; onContinue: (choice: { kind: 'none' }) => void; onRegisterNpdLead?: () => void; onClose: () => void }) => (
     open ? (
       <div role="dialog" aria-label="Paso 1">
         <button type="button" onClick={() => onContinue({ kind: 'none' })}>Continuar sin proyecto</button>
+        <button type="button" onClick={onRegisterNpdLead}>Registrar Líder NPD</button>
         <button type="button" onClick={onClose}>Cerrar paso 1</button>
       </div>
     ) : null
@@ -187,6 +188,16 @@ describe('role-based navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Continuar sin proyecto' }))
     expect(window.location.pathname + window.location.search).toBe('/recursos/nuevo?proyecto=ninguno')
     expect(await screen.findByRole('heading', { name: 'Registrar recurso', level: 1 })).toBeInTheDocument()
+  })
+
+  it('goes from step 1 to the NPD lead registration (SCRUM-242)', async () => {
+    const user = userEvent.setup()
+    renderForRole('operations-administrator')
+
+    await user.click(screen.getByRole('button', { name: /Registrar recurso/ }))
+    await user.click(screen.getByRole('button', { name: 'Registrar Líder NPD' }))
+    expect(window.location.pathname).toBe('/recursos/nuevo/lider-npd')
+    expect(screen.queryByRole('dialog', { name: 'Paso 1' })).not.toBeInTheDocument()
   })
 
   it.each(roleCases)('hides global search until resource API search is available: %s', (role) => {

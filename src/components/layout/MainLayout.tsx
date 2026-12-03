@@ -25,6 +25,7 @@ import type { OperationsStatus } from '../../types'
 import { ProjectPickerDrawer } from '../recursos/ProjectPickerDrawer'
 import {
   registerNavigationState,
+  NPD_LEAD_REGISTER_PATH,
   registerResourcePath,
   type ProjectChoice,
   type RegisterResourceOutletContext,
@@ -179,6 +180,10 @@ export function MainLayout({
           open={registerOpen}
           canCreateProjects
           onContinue={continueRegister}
+          onRegisterNpdLead={() => {
+            setRegisterOpen(false)
+            navigate(NPD_LEAD_REGISTER_PATH)
+          }}
           onClose={() => setRegisterOpen(false)}
         />
       )}

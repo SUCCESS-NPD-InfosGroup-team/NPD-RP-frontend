@@ -1,6 +1,6 @@
 // TEMPORAL SCRUM-84: eliminar al conectar la API real (SCRUM-88)
 import { ApiRequestError } from '../projects.types'
-import type { Catalogs, ResourceRequest, ResourceResponse, ResourceUpdateRequest } from '../resources.types'
+import type { Catalogs, NpdLeadRequest, ResourceRequest, ResourceResponse, ResourceUpdateRequest } from '../resources.types'
 import { addDaysIso } from '../../utils/dates'
 
 const catalogs: Catalogs = {
@@ -64,6 +64,16 @@ export const resourcesMock = {
     }
     resources.push(resource)
     takenEmployeeNumbers.set(input.employeeNumber, { id, name: input.name })
+    return resource
+  },
+  /** An NPD lead is registered as a resource without project, marked (SCRUM-242) */
+  async registerNpdLead(input: NpdLeadRequest): Promise<ResourceResponse> {
+    const resource = await resourcesMock.createResource({
+      ...input, jobTitleId: null, level: null, businessUnitId: null, talentReviewId: null, onProbation: false,
+      termination: null, assignment: null,
+    })
+    Object.assign(resource, { npdLead: true, collaborators: 0, situation: { code: 'LIDER_NPD', label: 'Líder NPD' } })
+    catalogs.npdLeads.push({ id: resource.id, name: resource.name })
     return resource
   },
   async updateResource(id: number | string, input: ResourceUpdateRequest): Promise<ResourceResponse> {

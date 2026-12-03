@@ -1,5 +1,6 @@
 import { canRegisterResources } from './roleNavigation'
 import { EditarRecursoPage, RegistrarRecursoPage } from '../../pages/Recursos/RegistrarRecursoPage'
+import { RegistrarLiderNpdPage } from '../../pages/Recursos/RegistrarLiderNpdPage'
 
 export function NoAccess() {
   return (
@@ -13,6 +14,11 @@ export function NoAccess() {
 /** /recursos/nuevo: solo el Operations administrator puede registrar recursos. */
 export function RegisterResourceRoute({ roles }: Readonly<{ roles: readonly string[] }>) {
   return canRegisterResources(roles) ? <RegistrarRecursoPage /> : <NoAccess />
+}
+
+/** /recursos/nuevo/lider-npd (SCRUM-242): registering an NPD lead is a registration too. */
+export function RegisterNpdLeadRoute({ roles }: Readonly<{ roles: readonly string[] }>) {
+  return canRegisterResources(roles) ? <RegistrarLiderNpdPage /> : <NoAccess />
 }
 
 /** /recursos/:resourceId/editar: editar también es solo del Operations administrator (HU-02). */

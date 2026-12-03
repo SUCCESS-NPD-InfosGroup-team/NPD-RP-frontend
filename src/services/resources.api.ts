@@ -3,6 +3,7 @@ import { read } from './projects.api'
 import type {
   CatalogItem,
   Catalogs,
+  NpdLeadRequest,
   ResourceLastChange,
   ResourceRequest,
   ResourceResponse,
@@ -62,13 +63,29 @@ export const resourcesApi = {
       body: JSON.stringify(input),
     }))
   },
+  /**
+   * Registers an NPD lead: only the employee record, marked (SCRUM-242). The «Líder NPD» list is read
+   * again afterwards, so the lead can be chosen at once.
+   */
+  async registerNpdLead(input: NpdLeadRequest): Promise<ResourceResponse> {
+    const saved = await read<ResourceResponse>(await apiFetch('planner', '/resources/npd-leads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }))
+    listCache.delete(CATALOG_PATHS.npdLeads)
+    return saved
+  },
   /** Replaces the record (HU-02). A stale `version` answers 409 CONCURRENT_MODIFICATION */
   async updateResource(id: number | string, input: ResourceUpdateRequest): Promise<ResourceResponse> {
-    return read<ResourceResponse>(await apiFetch('planner', `/resources/${encodeURIComponent(String(id))}`, {
+    const saved = await read<ResourceResponse>(await apiFetch('planner', `/resources/${encodeURIComponent(String(id))}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     }))
+    // The NPD lead mark may have changed, and with it the «Líder NPD» list
+    if (input.npdLead != null) listCache.delete(CATALOG_PATHS.npdLeads)
+    return saved
   },
   async getResource(id: number | string, signal?: AbortSignal): Promise<ResourceResponse> {
     return read<ResourceResponse>(await apiFetch(
