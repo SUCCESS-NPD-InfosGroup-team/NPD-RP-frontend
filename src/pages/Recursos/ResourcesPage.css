@@ -147,6 +147,23 @@
   cursor: pointer;
 }
 
+/* SCRUM-242 (HU-02 CA-12): «Ver sus colaboradores» inside the notice after unmarking an NPD lead */
+.resource-assignment-toast--warn {
+  border-color: var(--state-warn);
+  background: var(--state-warn-tint);
+}
+
+.resource-assignment-toast .resource-assignment-toast__link {
+  display: inline;
+  width: auto;
+  height: auto;
+  padding: 0;
+  color: var(--brand-navy);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 @media (max-width: 720px) {
   .resource-selection-bar {
     inset-inline: var(--space-2);
