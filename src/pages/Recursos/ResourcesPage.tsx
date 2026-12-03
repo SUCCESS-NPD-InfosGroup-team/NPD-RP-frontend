@@ -571,7 +571,7 @@ useEffect(() => {
     if (!probationDate) return null;
     const ts = new Date(probationDate).getTime();
     if(Number.isNaN(ts) || ts <RANGE_START || ts > RANGE_END) return null;
-    return {pct: pctInRange(ts), label: `Fin de probatoria: ${fmtDia(probationDate)}`};
+    return {pct: pctInRange(ts), label: `Fin del periodo de prueba (día 90): ${fmtDia(probationDate)}`};
   };
 
   const pagerProps = {
@@ -1001,11 +1001,14 @@ useEffect(() => {
           </>
         )}
 
-        {/* Rombo de período de prueba (día 90) */}
+        {/* Rombo de período de prueba (día 90): recibe el cursor para mostrar qué significa */}
         {probation && (
           <span
+            className="rp-probation-diamond"
             title={probation.label}
             style={{
+              pointerEvents: 'auto',
+              cursor: 'help',
               position: 'absolute',
               top: 13,
               left: `${probation.pct}%`,

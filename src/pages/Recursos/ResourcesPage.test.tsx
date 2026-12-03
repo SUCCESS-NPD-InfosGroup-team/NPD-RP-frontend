@@ -320,6 +320,17 @@ describe('ResourcesPage · BUG-01 real search API', () => {
     expect(screen.queryByText(/ya no es líder NPD/)).not.toBeInTheDocument();
   });
 
+  it('explains the blue diamond of the roster on hover: the end of the probation period', async () => {
+    mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+      buildResource({ id: 1, name: 'En prueba', hireDate: '2026-09-01', probationEndDate: '2026-11-30' }),
+    ]));
+    renderPage();
+    await screen.findByText('En prueba');
+
+    const diamond = screen.getByTitle('Fin del periodo de prueba (día 90): 30 nov');
+    expect(diamond).toHaveStyle({ pointerEvents: 'auto' });
+  });
+
   it('ignores a slow response of an older search that arrives after the current one', async () => {
     let releaseOld: (value: ResourceSearchResponse) => void = () => undefined;
     const oldSearch = new Promise<ResourceSearchResponse>((resolve) => { releaseOld = resolve; });

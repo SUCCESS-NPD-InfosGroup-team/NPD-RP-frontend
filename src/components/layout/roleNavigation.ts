@@ -70,12 +70,15 @@ export const NAVIGATION_ITEMS: readonly NavigationItem[] = [
       'customer-success',
       'npd-leader',
     ],
+    // Hidden from the top bar for now; the route still answers
+    showInNavigation: false,
   },
   {
     id: 'infosweb',
     label: 'Infosweb',
     path: '/infosweb',
     allowedRoles: ['operations-administrator'],
+    showInNavigation: false,
   },
   {
     id: 'users',
