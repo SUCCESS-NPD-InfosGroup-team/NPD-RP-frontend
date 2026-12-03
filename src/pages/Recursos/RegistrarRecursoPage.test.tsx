@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { EditarRecursoPage, RegistrarRecursoPage } from './RegistrarRecursoPage';
 import { getProjectsApi, type ProjectsApi } from '../../services/projects';
 import type { ProjectOption } from '../../services/projects.types';
 import type { ProjectChoice } from '../../components/recursos/registerProject';
+import type { ResourceResponse } from '../../services/resources.types';
+import { buildResourceResponse } from '../../test/fixtures/resourceDetail';
 
 interface FormProps {
   resourceId?: string;
@@ -12,6 +14,7 @@ interface FormProps {
   onChangeProject?: () => void;
   onProjectChoice?: (choice: ProjectChoice) => void;
   onSaved: () => void;
+  onRecordLoaded?: (resource: ResourceResponse) => void;
   onCancel: () => void;
 }
 
@@ -57,6 +60,7 @@ const renderAt = (path: string) => render(
     <Routes>
       <Route path="/recursos" element={<h1>Roster</h1>} />
       <Route path="/recursos/nuevo" element={<><RegistrarRecursoPage /><Location /></>} />
+      <Route path="/recursos/nuevo/lider-npd" element={<Location />} />
       <Route path="/recursos/:resourceId/editar" element={<EditarRecursoPage />} />
     </Routes>
   </MemoryRouter>
@@ -177,6 +181,16 @@ describe('RegistrarRecursoPage (HU-01, SCRUM-84)', () => {
   });
 });
 
+describe('RegistrarRecursoPage «Registrar Líder NPD» (SCRUM-242)', () => {
+  it('goes from step 1 to the NPD lead registration', async () => {
+    mockProjects();
+    renderAt('/recursos/nuevo');
+    fireEvent.click(await screen.findByRole('radio', { name: /Registrar Líder NPD/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(url()).toBe('/recursos/nuevo/lider-npd');
+  });
+});
+
 describe('EditarRecursoPage (HU-02, BUG-03)', () => {
   it('opens the same form in edit mode for the resource in the URL', () => {
     renderAt('/recursos/1045/editar');
@@ -185,6 +199,12 @@ describe('EditarRecursoPage (HU-02, BUG-03)', () => {
     expect(screen.getByText('Formulario 1045')).toBeInTheDocument();
     expect(form.last?.projectChoice).toBeUndefined();
   });
+  it('shows in the heading that the person is an NPD lead and how many they lead (SCRUM-242)', () => {
+    renderAt('/recursos/1045/editar');
+    act(() => form.last?.onRecordLoaded?.(buildResourceResponse({ npdLead: true, collaborators: 6, assignment: null })));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Líder NPD · lidera a 6');
+  });
+
   it('goes back to the roster when cancelled', () => {
     renderAt('/recursos/1045/editar');
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));

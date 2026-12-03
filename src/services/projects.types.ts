@@ -92,6 +92,8 @@ export interface ApiError {
   existingProjectId?: number
   existingResourceId?: number
   existingResourceName?: string
+  /** Only on 409 NPD_LEAD_EMPLOYEE_EXISTS: ALREADY_NPD_LEAD, NOT_NPD_LEAD or TERMINATED */
+  reason?: string
   /** Only on 409 CONCURRENT_MODIFICATION: who saved the record after it was read */
   updatedBy?: string
   updatedAt?: string
@@ -106,6 +108,7 @@ export class ApiRequestError extends Error implements ApiError {
   readonly errors?: NonNullable<ApiError['errors']>
   readonly existingResourceId?: number
   readonly existingResourceName?: string
+  readonly reason?: string
   readonly updatedBy?: string
   readonly updatedAt?: string
 
@@ -120,6 +123,7 @@ export class ApiRequestError extends Error implements ApiError {
     this.errors = error.errors
     this.existingResourceId = error.existingResourceId
     this.existingResourceName = error.existingResourceName
+    this.reason = error.reason
     this.updatedBy = error.updatedBy
     this.updatedAt = error.updatedAt
   }

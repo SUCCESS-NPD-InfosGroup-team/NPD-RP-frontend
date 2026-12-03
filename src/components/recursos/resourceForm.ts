@@ -1,5 +1,5 @@
 import type { ApiError } from '../../services/projects.types'
-import type { ResourceRequest, ResourceResponse, ResourceSituationCode, ResourceStatusCode, StatusOption } from '../../services/resources.types'
+import type { NpdLeadRequest, ResourceRequest, ResourceResponse, ResourceSituationCode, ResourceStatusCode, StatusOption } from '../../services/resources.types'
 import { addDaysIso, fromIsoDate, todayIso, toIsoDate } from '../../utils/dates'
 import { NO_PROJECT, type ProjectChoice } from './registerProject'
 
@@ -23,6 +23,8 @@ export interface ResourceFormValues {
   /** null = follow the calculation from the hire date until the user marks or unmarks it */
   onProbation: boolean | null
   status: ResourceStatusCode | ''
+  /** Marked as NPD lead (SCRUM-242); only the edit form changes it */
+  npdLead: boolean
   terminationDate: string
   terminationReasonId: string
   withProject: boolean
@@ -51,6 +53,7 @@ export const EMPTY_RESOURCE_FORM: ResourceFormValues = {
   hireDate: '',
   onProbation: null,
   status: 'ACTIVO',
+  npdLead: false,
   terminationDate: '',
   terminationReasonId: '',
   withProject: true,
@@ -80,6 +83,7 @@ export const FIELD_LABELS: Record<string, string> = {
   talentReviewId: 'Resultado de Talent Review',
   hireDate: 'Fecha de inicio de contrato',
   status: 'Estado',
+  npdLead: 'Es Líder NPD',
   'termination.reasonId': 'Motivo de desvinculación',
   'termination.date': 'Fecha de desvinculación',
   'assignment.clientId': 'Cliente',
@@ -142,6 +146,8 @@ function personRules(values: ResourceFormValues): Rule[] {
     ['genderId', !values.genderId && 'Selecciona el género.'],
     ['hireDate', requiredDateError(values.hireDate, 'Indica el inicio de contrato.')],
     ['status', !values.status && 'Selecciona el estado.'],
+    // SCRUM-242 (HU-02 CA-12): an NPD lead cannot be on Baja
+    ['npdLead', values.npdLead && values.status === 'BAJA' && 'Una persona de Baja no puede ser Líder NPD. Desmárcala o cambia el estado.'],
   ]
 }
 
@@ -300,6 +306,8 @@ export function projectChoiceFromResource(resource: ResourceResponse): ProjectCh
 /** Preview only: the backend calculates and stores the real situation */
 export function previewSituation(values: ResourceFormValues): StatusOption<ResourceSituationCode> {
   if (values.status !== 'BAJA' && values.withProject && values.projectId) return { code: 'ASIGNADO', label: 'Asignado' }
+  // SCRUM-242: an NPD lead without a project is not a collaborator «Sin proyecto»
+  if (values.status !== 'BAJA' && values.npdLead) return { code: 'LIDER_NPD', label: 'Líder NPD' }
   return { code: 'SIN_PROYECTO', label: 'Sin proyecto' }
 }
 
@@ -338,17 +346,47 @@ export function fromResourceResponse(resource: ResourceResponse): ResourceFormVa
     hireDate: dateText(resource.hireDate),
     onProbation: resource.onProbation,
     status: resource.status.code,
+    npdLead: resource.npdLead ?? false,
     terminationDate: dateText(resource.termination?.date),
     terminationReasonId: cleanId('termination.reasonId', resource.termination?.reason),
     withProject: assignment !== null,
     clientId: assignment && !projectToFix ? idText(assignment.client) : '',
     projectId: assignment && !projectToFix ? idText(assignment.project) : '',
-    leaderId: cleanId('assignment.leaderId', assignment?.leader),
+    // A leader who is no longer an NPD lead is not in the selector: a current one must be chosen
+    leaderId: assignment?.leaderNpdLead === false ? '' : cleanId('assignment.leaderId', assignment?.leader),
     clientRoleId: cleanId('assignment.clientRoleId', assignment?.clientRole),
     equipmentId: cleanId('assignment.equipmentId', assignment?.equipment),
     endDate: dateText(assignment?.endDate),
     indefinite: assignment?.indefinite ?? false,
     clientContactEmail: assignment?.clientContactEmail ?? '',
+  }
+}
+
+/**
+ * HU-02 CA-11 (SCRUM-242): the record's leader is no longer marked as NPD lead, so the record is not
+ * saved until a current NPD lead is chosen.
+ */
+export function formerLeaderErrors(resource: ResourceResponse): FieldErrors {
+  const leader = resource.assignment?.leader
+  if (!leader || resource.assignment?.leaderNpdLead !== false) return {}
+  return { 'assignment.leaderId': `${leader.name} ya no es líder NPD. Elige un líder NPD actual.` }
+}
+
+/** «Registrar Líder NPD» (SCRUM-242, HU-01 CA-18): the same rules as a resource for the fields it asks */
+export function validateNpdLeadForm(values: ResourceFormValues): FieldErrors {
+  return collectErrors(personRules(values))
+}
+
+export function toNpdLeadRequest(values: ResourceFormValues): NpdLeadRequest {
+  return {
+    employeeNumber: values.employeeNumber.trim(),
+    name: values.name.trim(),
+    email: optionalText(values.email),
+    positionId: Number(values.positionId),
+    workModeId: Number(values.workModeId),
+    genderId: Number(values.genderId),
+    hireDate: toIsoDate(values.hireDate) ?? '',
+    status: values.status === 'LICENCIA' ? 'LICENCIA' : 'ACTIVO',
   }
 }
 

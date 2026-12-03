@@ -103,8 +103,8 @@ beforeEach(() => {
   } as unknown as ResourcesApi);
 });
 
-const renderPage = () => render(
-  <MemoryRouter initialEntries={['/recursos']}>
+const renderPage = (path = '/recursos') => render(
+  <MemoryRouter initialEntries={[path]}>
     <Routes>
       <Route path="/recursos" element={<ResourcesPage />} />
       <Route path="/recursos/:id/editar" element={<h1>Pantalla de edición</h1>} />
@@ -185,6 +185,13 @@ describe('ResourcesPage · BUG-01 real search API', () => {
     renderPage();
     await screen.findByText('#1045');
     expect(mockedSearch).toHaveBeenCalledWith(expect.objectContaining({ estado: 'Activo', situacion: 'Todos', nivel: '' }), 1, 25);
+  });
+
+  it('opens filtered by the NPD lead of «Ver sus colaboradores» and offers the Líder NPD situation (SCRUM-242)', async () => {
+    renderPage('/recursos?liderNPD=755');
+    await screen.findByText('#1045');
+    expect(mockedSearch).toHaveBeenCalledWith(expect.objectContaining({ liderNPD: '755' }), 1, 25);
+    expect(screen.getByRole('option', { name: 'Líder NPD' })).toHaveValue('LIDER_NPD');
   });
 
   it('loads the filter options from the API', async () => {

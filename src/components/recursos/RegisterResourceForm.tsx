@@ -7,6 +7,7 @@ import { ExistingResourceModal } from './ExistingResourceModal'
 import { ProjectPickerDrawer } from './ProjectPickerDrawer'
 import { getProjectsApi } from '../../services/projects'
 import { getResourcesApi } from '../../services/resources'
+import { Chip } from '../ui/Chip'
 import { ApiRequestError, type Client, type Project, type ProjectOption } from '../../services/projects.types'
 import type { Catalogs, CatalogItem, ResourceResponse, StatusOption } from '../../services/resources.types'
 import { formatDateInput, fromIsoDate, toIsoDate, todayIso } from '../../utils/dates'
@@ -16,6 +17,7 @@ import {
   FIELD_LABELS,
   fieldId,
   fieldsToFixErrors,
+  formerLeaderErrors,
   fromResourceResponse,
   orderedErrorFields,
   PROBATION_DAYS,
@@ -28,7 +30,7 @@ import {
   type FieldErrors,
   type ResourceFormValues,
 } from './resourceForm'
-import { NO_PROJECT, projectSummaryDetail, projectTitle, toProjectOption, type ProjectChoice } from './registerProject'
+import { leaderCollaboratorsPath, NO_PROJECT, projectSummaryDetail, projectTitle, toProjectOption, type ProjectChoice } from './registerProject'
 import { RosterPreview } from './RosterPreview'
 import './RegisterResourcePage.css'
 
@@ -152,7 +154,7 @@ function probationText(probation: { endDate?: string; vacationMonth?: number }):
   return `Se calcula con la fecha de inicio de contrato: día ${PROBATION_DAYS}. Puedes marcarlo o desmarcarlo después.`
 }
 
-function ErrorSummary({
+export function ErrorSummary({
   errorFields,
   generalError,
   summaryRef,
@@ -334,6 +336,73 @@ function ChosenProjectSection({
   )
 }
 
+/** The NPD lead mark as the record was read (SCRUM-242) */
+interface NpdLeadRecord {
+  id: number
+  npdLead: boolean
+  collaborators: number
+}
+
+function collaboratorsText(count: number): string {
+  return count === 1 ? '1 colaborador' : `${count} colaboradores`
+}
+
+interface NpdLeadSectionProps {
+  record: NpdLeadRecord
+  checked: boolean
+  terminated: boolean
+  error?: string
+  onChange: (checked: boolean) => void
+}
+
+/**
+ * HU-02 CA-10, CA-11 and CA-13 (SCRUM-242): marks or unmarks the person as NPD lead, shows how many
+ * collaborators they lead and warns before unmarking a lead who still has some.
+ */
+function NpdLeadSection({ record, checked, terminated, error, onChange }: Readonly<NpdLeadSectionProps>) {
+  const unmarking = record.npdLead && !checked
+  return (
+    <section className="resource-form__section" aria-labelledby="resource-form-npd-lead">
+      <h2 id="resource-form-npd-lead">Líder NPD</h2>
+      <div className="resource-form__npd-lead">
+        <label className="resource-form__probation-box">
+          <input
+            id={fieldId('npdLead')}
+            type="checkbox"
+            checked={checked}
+            // Someone on Baja cannot be marked; a lead can still be unmarked
+            disabled={terminated && !checked}
+            onChange={(event) => onChange(event.target.checked)}
+          />
+          <strong>Es Líder NPD</strong>
+          <small>
+            {terminated && !checked
+              ? 'Una persona de Baja no se puede marcar como Líder NPD.'
+              : 'Se puede elegir en el selector «Líder NPD». Si la desmarcas, ya no se podrá elegir. No hay ningún usuario de la plataforma asociado.'}
+          </small>
+        </label>
+        {record.npdLead && (
+          <div className="resource-form__npd-lead-count">
+            <span className="resource-form__probation-label">Colaboradores a cargo</span>
+            <Chip tone="info">{collaboratorsText(record.collaborators)}</Chip>
+            {record.collaborators > 0 && <a href={leaderCollaboratorsPath(record.id)}>Ver sus colaboradores</a>}
+          </div>
+        )}
+      </div>
+      {error && <p className="resource-form__error" role="alert">{error}</p>}
+      {unmarking && record.collaborators > 0 && (
+        <p className="resource-form__warning" role="status">
+          <AlertIcon />
+          <span>
+            Lidera a <strong>{collaboratorsText(record.collaborators)}</strong>. Al guardar ya no se podrá elegir como
+            Líder NPD, y sus colaboradores deberán elegir un líder actual la próxima vez que se edite su registro.
+          </span>
+        </p>
+      )}
+    </section>
+  )
+}
+
 type LoadState = 'loading' | 'ready' | 'error'
 
 /**
@@ -419,6 +488,8 @@ export function RegisterResourceForm({
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   /** Registering with an employee number that is already taken: whose it is */
   const [existing, setExisting] = useState<{ id: number; employeeNumber: string }>()
+  /** Edit mode: the NPD lead mark and collaborators as read (SCRUM-242) */
+  const [npdLeadRecord, setNpdLeadRecord] = useState<NpdLeadRecord>()
   const summaryRef = useRef<HTMLDivElement>(null)
 
   const loadCatalogs = useCallback(() => {
@@ -451,7 +522,8 @@ export function RegisterResourceForm({
     setInitialEditProject(initialChoice.kind === 'project' ? initialChoice.project : undefined)
     setVersion(resource.version)
     setToFix(resource.fieldsToFix)
-    setErrors(fieldsToFixErrors(resource.fieldsToFix))
+    setNpdLeadRecord({ id: resource.id, npdLead: resource.npdLead ?? false, collaborators: resource.collaborators ?? 0 })
+    setErrors({ ...fieldsToFixErrors(resource.fieldsToFix), ...formerLeaderErrors(resource) })
     setGeneralError('')
     setShowSummary(false)
     setStale(false)
@@ -520,9 +592,11 @@ export function RegisterResourceForm({
     try {
       const api = await getResourcesApi()
       const request = toResourceRequest(formValues, todayIso())
+      // Only a changed mark is sent: null keeps it as it is (SCRUM-242)
+      const npdLead = npdLeadRecord && formValues.npdLead !== npdLeadRecord.npdLead ? formValues.npdLead : null
       const resource = resourceId === undefined
         ? await api.createResource(request)
-        : await api.updateResource(resourceId, { ...request, version: version ?? 0 })
+        : await api.updateResource(resourceId, { ...request, npdLead, version: version ?? 0 })
       onSaved(resource)
     } catch (cause) {
       handleApiError(cause)
@@ -647,7 +721,16 @@ export function RegisterResourceForm({
               )}
             </div>
           </section>
-            <ChosenProjectSection
+          {editing && npdLeadRecord && (
+            <NpdLeadSection
+              record={npdLeadRecord}
+              checked={values.npdLead}
+              terminated={terminated}
+              error={errors.npdLead}
+              onChange={(checked) => update('npdLead', checked)}
+            />
+          )}
+          <ChosenProjectSection
             editing={editing}
             choice={activeChoice}
             initialProject={initialEditProject}

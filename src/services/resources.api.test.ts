@@ -147,3 +147,59 @@ describe('resourcesApi', () => {
     await expect(resourcesApi.fetchLastChange(7)).rejects.toMatchObject({ status })
   })
 })
+
+describe('resourcesApi NPD leads (SCRUM-242)', () => {
+  beforeEach(() => {
+    mockedApiFetch.mockReset()
+    clearCatalogsCache()
+  })
+
+  const lead = {
+    employeeNumber: '1124', name: 'Noel Vega', email: null, positionId: 4, workModeId: 1, genderId: 1,
+    hireDate: '2026-08-03', status: 'ACTIVO' as const,
+  }
+  const listResponse = () => new Response(JSON.stringify({ items: [{ id: 1, name: 'Noel Vega' }] }))
+
+  it('registers the lead and reads the «Líder NPD» list again', async () => {
+    mockedApiFetch.mockImplementation(async (_module: string, path: string) =>
+      path === '/resources/npd-leads' ? listResponse() : new Response('{}'))
+    await resourcesApi.getNpdLeads()
+    mockedApiFetch.mockResolvedValueOnce(new Response(JSON.stringify({ id: 1124, npdLead: true }), { status: 201 }))
+
+    await expect(resourcesApi.registerNpdLead(lead)).resolves.toMatchObject({ id: 1124, npdLead: true })
+    expect(mockedApiFetch).toHaveBeenCalledWith('planner', '/resources/npd-leads', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify(lead),
+    }))
+    await resourcesApi.getNpdLeads()
+    expect(mockedApiFetch).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps the reason and the existing employee of a 409', async () => {
+    mockedApiFetch.mockResolvedValue(new Response(JSON.stringify({
+      code: 'NPD_LEAD_EMPLOYEE_EXISTS',
+      detail: 'El N° 1124 ya es de Noel Vega.',
+      reason: 'ALREADY_NPD_LEAD',
+      existingResourceId: 1124,
+      existingResourceName: 'Noel Vega',
+    }), { status: 409 }))
+
+    await expect(resourcesApi.registerNpdLead(lead)).rejects.toMatchObject({
+      status: 409, code: 'NPD_LEAD_EMPLOYEE_EXISTS', reason: 'ALREADY_NPD_LEAD', existingResourceId: 1124,
+    })
+  })
+
+  it('reads the «Líder NPD» list again only when the mark is sent', async () => {
+    mockedApiFetch.mockImplementation(async (_module: string, path: string) =>
+      path === '/resources/npd-leads' ? listResponse() : new Response(JSON.stringify({ id: 1045 })))
+    await resourcesApi.getNpdLeads()
+
+    await resourcesApi.updateResource(1045, { ...request, version: 3, npdLead: null })
+    await resourcesApi.getNpdLeads()
+    expect(mockedApiFetch).toHaveBeenCalledTimes(2)
+
+    await resourcesApi.updateResource(1045, { ...request, version: 3, npdLead: false })
+    await resourcesApi.getNpdLeads()
+    expect(mockedApiFetch).toHaveBeenCalledTimes(4)
+  })
+})

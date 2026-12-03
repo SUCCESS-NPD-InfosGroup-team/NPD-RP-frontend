@@ -11,7 +11,8 @@ import { BulkAssignmentPanel } from '../../components/recursos/BulkAssignmentPan
 import { useBulkAssign, type BulkAssignResource } from '../../hooks/useBulkAssign';
 import type { BulkAssignmentResponse } from '../../services/bulkAssignment.types';
 import { ChevronLeft, ChevronRight, Download, GanttChartSquare, Plus, Table, UserPlus, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { LEADER_PARAM } from '../../components/recursos/registerProject';
 import { ArrivalsStrip } from '../../components/arribos/ArrivalsStrip';
 import { toRecursoFromArrival } from '../../components/arribos/arrivalsView';
 import { useOpenRegisterResource } from '../../components/recursos/registerProject';
@@ -72,6 +73,7 @@ const SITUACIONES = [
   {value: 'ASIGNADO', label: 'Asignado'},
   {value: 'PENDIENTE_CONFIRMACION', label: 'Pendiente de confirmación'},
   {value: 'SIN_PROYECTO', label: 'Sin proyecto'},
+  {value: 'LIDER_NPD', label: 'Líder NPD'},
 ];
 
 const ESTADOS = [
@@ -278,7 +280,11 @@ export const ResourcesPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recursoSeleccionado, setRecursoSeleccionado] = useState<Recurso | null>(null);
-  const [filters, setFilters] = useState<Filters>(INITIAL_FILTERS);
+  const [searchParams] = useSearchParams();
+  const [filters, setFilters] = useState<Filters>(() => {
+    const leaderId = searchParams.get(LEADER_PARAM);
+    return leaderId && /^\d+$/.test(leaderId) ? { ...INITIAL_FILTERS, liderNPD: leaderId } : INITIAL_FILTERS;
+  });
   const [page, setPage] = useState(1);
   const [pageInfo, setPageInfo] = useState<PageInfo>(EMPTY_PAGE);
   const [catalogError, setCatalogError] = useState(false);
