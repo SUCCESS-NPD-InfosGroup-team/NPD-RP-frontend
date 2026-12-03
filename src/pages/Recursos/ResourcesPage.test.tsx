@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ResourcesPage } from './ResourcesPage';
-import { searchAllRecursos, searchRecursos } from '../../services/api';
+import { countNpdLeads, searchAllRecursos, searchRecursos } from '../../services/api';
 import { bulkAssignmentApi } from '../../services/bulkAssignment.api';
 import type { BulkAssignmentResponse } from '../../services/bulkAssignment.types';
 import { getProjectsApi, type ProjectsApi } from '../../services/projects';
@@ -10,7 +10,7 @@ import { getResourcesApi, type ResourcesApi } from '../../services/resources';
 import { buildResource, buildResourceSearchResponse, resourceSearchResponse } from '../../test/fixtures/resourceSearch';
 import type { ResourceSearchResponse } from '../../types';
 
-vi.mock('../../services/api', () => ({ searchRecursos: vi.fn(), searchAllRecursos: vi.fn() }));
+vi.mock('../../services/api', () => ({ searchRecursos: vi.fn(), searchAllRecursos: vi.fn(), countNpdLeads: vi.fn() }));
 vi.mock('../../services/bulkAssignment.api', () => ({
   bulkAssignmentApi: { assignMembers: vi.fn() },
   BulkAssignmentApiError: class extends Error {
@@ -78,6 +78,7 @@ beforeEach(() => {
   arrivals.getStrip.mockReset().mockResolvedValue({ windowDays: 30, total: 3, nearest: [] });
   mockedSearch.mockReset().mockResolvedValue(resourceSearchResponse);
   mockedSearchAll.mockReset().mockResolvedValue(resourceSearchResponse.items);
+  vi.mocked(countNpdLeads).mockReset().mockResolvedValue(0);
   mockedAssignMembers.mockReset().mockResolvedValue(assignmentResult);
   saveAs.mockReset();
   xlsx.json_to_sheet.mockClear();
@@ -103,7 +104,7 @@ beforeEach(() => {
   } as unknown as ResourcesApi);
 });
 
-const renderPage = (path = '/recursos') => render(
+const renderPage = (path: string | { pathname: string; state: unknown } = '/recursos') => render(
   <MemoryRouter initialEntries={[path]}>
     <Routes>
       <Route path="/recursos" element={<ResourcesPage />} />
@@ -288,6 +289,37 @@ describe('ResourcesPage · BUG-01 real search API', () => {
     expect(indefinite.parentElement!.querySelectorAll('span[style*="position: absolute"]')).toHaveLength(1);
   });
 
+  it('puts NPD leads without project in their own group and counts them apart (SCRUM-242, CA-17)', async () => {
+    mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+      buildResource({ id: 2, name: 'Sin asignar', client: null, project: null, projectActive: null, assignmentStart: null, assignmentEnd: null }),
+      buildResource({ id: 9, name: 'Noel Vega', client: null, project: null, projectActive: null, assignmentStart: null, assignmentEnd: null, npdLead: true }),
+    ]));
+    vi.mocked(countNpdLeads).mockResolvedValue(1);
+    renderPage();
+
+    expect(await screen.findByText(/y 1 líder NPD, 25 por página/)).toBeInTheDocument();
+    expect(screen.getAllByText('Líderes NPD').length).toBeGreaterThan(0);
+    expect(screen.getByText('1 líder NPD')).toBeInTheDocument();
+    expect(screen.getByText(/no cuentan como colaboradores/)).toBeInTheDocument();
+    expect(screen.getAllByText('1 colaborador').length).toBeGreaterThan(0);
+  });
+
+  it('after unmarking an NPD lead, says so and opens their collaborators (SCRUM-242, HU-02 CA-12)', async () => {
+    renderPage({ pathname: '/recursos', state: { npdLeadUnmarked: { id: 755, name: 'Lorena Batista', collaborators: 6 } } });
+    await screen.findByText('#1045');
+    expect(screen.getByText(/Lorena Batista ya no es líder NPD. Sus 6 colaboradores/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver sus colaboradores' }));
+    await waitFor(() => expect(lastFilters()).toMatchObject({ liderNPD: '755' }));
+    expect(screen.queryByText(/ya no es líder NPD/)).not.toBeInTheDocument();
+  });
+
+  it('closes the notice of an unmarked NPD lead', async () => {
+    renderPage({ pathname: '/recursos', state: { npdLeadUnmarked: { id: 755, name: 'Lorena Batista', collaborators: 1 } } });
+    expect(await screen.findByText(/Sus 1 colaborador deben/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
+    expect(screen.queryByText(/ya no es líder NPD/)).not.toBeInTheDocument();
+  });
+
   it('ignores a slow response of an older search that arrives after the current one', async () => {
     let releaseOld: (value: ResourceSearchResponse) => void = () => undefined;
     const oldSearch = new Promise<ResourceSearchResponse>((resolve) => { releaseOld = resolve; });
@@ -306,7 +338,7 @@ describe('ResourcesPage · BUG-01 real search API', () => {
 
     expect(screen.getByText('Ana Zúñiga')).toBeInTheDocument();
     expect(screen.queryByText('Vieja 0')).not.toBeInTheDocument();
-    expect(screen.getByText('1 colaboradores, 25 por página.')).toBeInTheDocument();
+    expect(screen.getByText('1 colaborador, 25 por página.')).toBeInTheDocument();
   });
 
   it('says so when nobody matches the filters', async () => {

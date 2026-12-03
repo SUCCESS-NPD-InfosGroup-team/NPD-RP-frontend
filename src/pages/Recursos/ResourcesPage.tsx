@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import type { Filters, Recurso, RecursoApi } from '../../types';
-import { searchAllRecursos, searchRecursos } from '../../services/api';
+import { countNpdLeads, searchAllRecursos, searchRecursos } from '../../services/api';
 import { getProjectsApi } from '../../services/projects';
 import { getResourcesApi } from '../../services/resources';
 import { useAuth } from '../../context/AuthContext';
@@ -11,8 +11,8 @@ import { BulkAssignmentPanel } from '../../components/recursos/BulkAssignmentPan
 import { useBulkAssign, type BulkAssignResource } from '../../hooks/useBulkAssign';
 import type { BulkAssignmentResponse } from '../../services/bulkAssignment.types';
 import { ChevronLeft, ChevronRight, Download, GanttChartSquare, Plus, Table, UserPlus, X } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { LEADER_PARAM } from '../../components/recursos/registerProject';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { LEADER_PARAM, type NpdLeadUnmarkedState } from '../../components/recursos/registerProject';
 import { ArrivalsStrip } from '../../components/arribos/ArrivalsStrip';
 import { toRecursoFromArrival } from '../../components/arribos/arrivalsView';
 import { useOpenRegisterResource } from '../../components/recursos/registerProject';
@@ -104,11 +104,13 @@ function canSelectResource(resource: Recurso): boolean {
 
 function groupLabel(item: RecursoApi): string {
   if (item.projectActive === false) return 'No especificado';
+  // SCRUM-242 (CA-17): un líder NPD sin proyecto no es un colaborador «Sin proyecto»
+  if (item.npdLead && !item.client) return 'Líderes NPD';
   return item.client?.name ?? 'Sin proyecto';
 }
 
 function toBulkAssignResource(resource: Recurso & { projectId?: number | null }): BulkAssignResource {
-  const clientName = resource.cliente === 'Sin proyecto' || resource.cliente === 'No especificado'
+  const clientName = resource.cliente === 'Sin proyecto' || resource.cliente === 'No especificado' || resource.cliente === NPD_LEAD_GROUP
     ? null
     : resource.cliente;
   const projectName = resource.proyecto === 'Sin proyecto' ? null : resource.proyecto;
@@ -217,21 +219,38 @@ function toRecurso(item: RecursoApi): Recurso & {
   };
 }
 
-type GrupoKind = 'normal' | 'sinDefinir' | 'sinProyecto';
+const NPD_LEAD_GROUP = 'Líderes NPD';
+
+type GrupoKind = 'normal' | 'sinDefinir' | 'sinProyecto' | 'lideresNpd';
 interface Grupo{
   cliente: string;
   proyecto: string;
   kind: GrupoKind;
   recs: Recurso[];
 }
-const kindOf = (cliente: string): GrupoKind => 
-  cliente === 'No especificado' ? 'sinDefinir' : cliente === 'Sin proyecto' ? 'sinProyecto': 'normal';
-const KIND_RANK: Record<GrupoKind, number> = { sinDefinir: 0, sinProyecto: 1, normal: 2};
+const KIND_BY_GROUP: Record<string, GrupoKind> = {
+  'No especificado': 'sinDefinir',
+  'Sin proyecto': 'sinProyecto',
+  [NPD_LEAD_GROUP]: 'lideresNpd',
+};
+const kindOf = (cliente: string): GrupoKind => KIND_BY_GROUP[cliente] ?? 'normal';
+/** Mismo orden que el backend (roster_group): los líderes NPD sin proyecto van al final */
+const KIND_RANK: Record<GrupoKind, number> = { sinDefinir: 0, sinProyecto: 1, normal: 2, lideresNpd: 3};
 
 const GROUP_STYLE: Record<GrupoKind, {bg: string; color: string; msg: string }> = {
   normal: {bg: C.groupRow, color: C.text, msg: ''},
   sinDefinir: {bg: '#FDECEC', color: C.danger, msg: 'Importados sin Cliente o Proyecto - Corrige el Registro antes de volver a guardarlo'},
   sinProyecto: {bg: '#FEF3D7', color: C.pillText, msg: 'Disponible para asignar - márcalos y usa <<Asignar a Proyectos>>' }, 
+  lideresNpd: {bg: '#E8EEF7', color: C.text, msg: 'Líderes NPD sin proyecto - se eligen en «Líder NPD»; no cuentan como colaboradores'},
+};
+
+const leadCountText = (shown: number) => `${shown} líder${shown === 1 ? '' : 'es'} NPD`;
+
+/** «112 colaboradores y 3 líderes NPD, 25 por página.» (SCRUM-242, CA-17) */
+const headerCountText = (total: number, leads: number) => {
+  const collaborators = Math.max(total - leads, 0);
+  const people = `${collaborators} colaborador${collaborators === 1 ? '' : 'es'}`;
+  return leads > 0 ? `${people} y ${leadCountText(leads)}` : people;
 };
 
 const countText = (shownInPage: number, totalInGroup?: number, currentPage = 1) => {
@@ -287,6 +306,11 @@ export const ResourcesPage = () => {
   });
   const [page, setPage] = useState(1);
   const [pageInfo, setPageInfo] = useState<PageInfo>(EMPTY_PAGE);
+  /** Líderes NPD sin proyecto entre los resultados: no son colaboradores (SCRUM-242, CA-17) */
+  const [leadTotal, setLeadTotal] = useState(0);
+  const location = useLocation();
+  /** Al quitar la marca de líder NPD (SCRUM-242, HU-02 CA-12): a quién se le quitó y a cuántos lideraba */
+  const [unmarkedLead, setUnmarkedLead] = useState(() => (location.state as NpdLeadUnmarkedState | null)?.npdLeadUnmarked);
   const [catalogError, setCatalogError] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -398,6 +422,8 @@ useEffect(() => {
       if (!isCurrent()) return;
       setRecursos(res.items.map(toRecurso));
       setPageInfo({ totalElements: res.page.totalElements, totalPages: res.page.totalPages });
+      const leads = await countNpdLeads(filters).catch(() => 0);
+      if (isCurrent()) setLeadTotal(leads);
     } catch {
       if (!isCurrent()) return;
       setError('No se pudieron cargar los recursos.');
@@ -567,7 +593,7 @@ useEffect(() => {
         <div>
           <h1 style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 700, margin: 0, lineHeight: 1.1 }}>Recursos</h1>
           <p style={{ fontSize: 14, color: C.muted, margin: '8px 0 0' }}>
-            {pageInfo.totalElements} colaboradores, {PAGE_SIZE} por página.
+            {headerCountText(pageInfo.totalElements, leadTotal)}, {PAGE_SIZE} por página.
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -822,7 +848,7 @@ useEffect(() => {
             {grupos.map(({ cliente, proyecto, kind, recs }) => (
               <div key={`${cliente}||${proyecto}`}>
                 <div style={{ height: ROW_H, padding: '0 12px', backgroundColor: GROUP_STYLE[kind].bg, borderBottom: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {isAdmin && (
+                  {isAdmin && kind !== 'lideresNpd' && (
                     <GroupSelectionCheckbox
                       groupName={cliente}
                       resources={recs}
@@ -836,7 +862,7 @@ useEffect(() => {
                   )}
                   {kind !== 'normal' && <span style={{ flex: 1 }} />}
                   <span style={{ fontSize: 11, color: C.muted, whiteSpace: 'nowrap' }}>
-                    {countText(recs.length, undefined, page)}
+                    {kind === 'lideresNpd' ? leadCountText(recs.length) : countText(recs.length, undefined, page)}
                     </span>
                 </div>
 
@@ -1154,6 +1180,23 @@ useEffect(() => {
             onClick={clearSelection}
           >
             <img src={selectionCloseIcon} alt="" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      {unmarkedLead && (
+        <div className="resource-assignment-toast resource-assignment-toast--warn" role="status" aria-live="polite">
+          <span>
+            {unmarkedLead.name} ya no es líder NPD. Sus {unmarkedLead.collaborators} colaborador{unmarkedLead.collaborators === 1 ? '' : 'es'} deben elegir un líder NPD actual.{' '}
+            <button
+              type="button"
+              className="resource-assignment-toast__link"
+              onClick={() => { updateFilters({ liderNPD: String(unmarkedLead.id) }); setUnmarkedLead(undefined); }}
+            >
+              Ver sus colaboradores
+            </button>
+          </span>
+          <button type="button" aria-label="Cerrar aviso" onClick={() => setUnmarkedLead(undefined)}>
+            <X aria-hidden="true" />
           </button>
         </div>
       )}

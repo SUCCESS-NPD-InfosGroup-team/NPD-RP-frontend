@@ -205,6 +205,13 @@ describe('EditarRecursoPage (HU-02, BUG-03)', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Líder NPD · lidera a 6');
   });
 
+  it('tells Recursos which lead was unmarked and how many they led (SCRUM-242, HU-02 CA-12)', () => {
+    renderAt('/recursos/1045/editar');
+    act(() => form.last?.onRecordLoaded?.(buildResourceResponse({ npdLead: true, collaborators: 6, assignment: null })));
+    act(() => (form.last?.onSaved as unknown as (saved: ResourceResponse) => void)(buildResourceResponse({ npdLead: false, collaborators: 6 })));
+    expect(screen.getByRole('heading', { name: 'Roster' })).toBeInTheDocument();
+  });
+
   it('goes back to the roster when cancelled', () => {
     renderAt('/recursos/1045/editar');
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));

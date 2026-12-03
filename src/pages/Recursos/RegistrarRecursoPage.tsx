@@ -13,6 +13,7 @@ import {
   registerNavigationState,
   registerResourcePath,
   type ProjectChoice,
+  type NpdLeadUnmarkedState,
   type ProjectParam,
   type RegisterNavigationState,
 } from '../../components/recursos/registerProject'
@@ -159,6 +160,20 @@ export const EditarRecursoPage = () => {
   const returnPath = fromProject ? `/proyectos/${fromProject.id}` : '/recursos'
   const goBack = () => navigate(returnPath)
 
+  /**
+   * HU-02 CA-12 (SCRUM-242): after unmarking a lead who still led collaborators, Recursos says so and
+   * offers «Ver sus colaboradores».
+   */
+  function afterSave(saved: ResourceResponse): void {
+    const collaborators = loadedResource?.collaborators ?? 0
+    if (loadedResource?.npdLead && saved.npdLead === false && collaborators > 0) {
+      const state: NpdLeadUnmarkedState = { npdLeadUnmarked: { id: saved.id, name: saved.name, collaborators } }
+      navigate('/recursos', { state })
+      return
+    }
+    goBack()
+  }
+
   return (
     <div className="resource-form" style={{ padding: '20px' }}>
       <nav className="resource-form__breadcrumb" aria-label="Ruta">
@@ -189,7 +204,7 @@ export const EditarRecursoPage = () => {
         canCreateProjects
         resourceId={resourceId}
         onRecordLoaded={setLoadedResource}
-        onSaved={goBack}
+        onSaved={afterSave}
         onCancel={goBack}
       />
     </div>

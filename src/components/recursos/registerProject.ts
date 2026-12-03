@@ -25,6 +25,11 @@ export const NPD_LEAD_REGISTER_PATH = '/recursos/nuevo/lider-npd'
 /** «Ver sus colaboradores» (SCRUM-242) opens the roster filtered by that NPD lead */
 export const LEADER_PARAM = 'liderNPD'
 
+/** Router state of /recursos after unmarking an NPD lead who still led collaborators (HU-02 CA-12) */
+export interface NpdLeadUnmarkedState {
+  npdLeadUnmarked?: { id: number; name: string; collaborators: number }
+}
+
 export function leaderCollaboratorsPath(leaderId: number | string): string {
   return `/recursos?${LEADER_PARAM}=${encodeURIComponent(String(leaderId))}`
 }
