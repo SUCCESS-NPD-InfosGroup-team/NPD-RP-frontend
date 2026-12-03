@@ -119,9 +119,6 @@ export function MainLayout({
                   >
                     <Icon aria-hidden="true" />
                     <span>{label}</span>
-                    {id === 'infosweb' && (
-                      <span className="development-badge">En desarrollo</span>
-                    )}
                   </NavLink>
                 </li>
               )

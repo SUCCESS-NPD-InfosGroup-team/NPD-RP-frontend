@@ -59,11 +59,11 @@ vi.mock('../../services/api', async (importOriginal) => {
 const roleCases: Array<[Role, string[]]> = [
   [
     'operations-administrator',
-    ['Recursos', 'Proyectos', 'Tablero', 'Vacaciones', 'Infosweb', 'Usuarios', 'Avisos', 'Auditoría'],
+    ['Recursos', 'Proyectos', 'Tablero', 'Usuarios', 'Avisos', 'Auditoría'],
   ],
   ['guest', ['Recursos', 'Proyectos']],
-  ['customer-success', ['Recursos', 'Proyectos', 'Vacaciones']],
-  ['npd-leader', ['Recursos', 'Proyectos', 'Vacaciones']],
+  ['customer-success', ['Recursos', 'Proyectos']],
+  ['npd-leader', ['Recursos', 'Proyectos']],
 ]
 
 interface AppOptions {
@@ -357,7 +357,7 @@ describe('role-based navigation', () => {
 
   it('keeps the requested presentation order for the administrator menu', () => {
     expect(getNavigationForRole('operations-administrator').map(({ label }) => label))
-      .toEqual(['Recursos', 'Proyectos', 'Tablero', 'Vacaciones', 'Infosweb', 'Usuarios', 'Avisos', 'Auditoría'])
+      .toEqual(['Recursos', 'Proyectos', 'Tablero', 'Usuarios', 'Avisos', 'Auditoría'])
   })
 
   it('shows audit in the top navigation for the administrator', () => {
@@ -414,7 +414,7 @@ describe('role-based navigation', () => {
 
   it('combines navigation permissions for multiple roles in token claims', () => {
     expect(getNavigationForRole(['guest', 'customer-success']).map(({ label }) => label))
-      .toEqual(['Recursos', 'Proyectos', 'Vacaciones'])
+      .toEqual(['Recursos', 'Proyectos'])
     expect(canAccessNavigationItem(['guest', 'operations-administrator'], 'dashboard'))
       .toBe(true)
     expect(canRegisterResources(['guest', 'operations-administrator'])).toBe(true)
