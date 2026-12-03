@@ -1,10 +1,15 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import type { ReactNode } from 'react'
 import { useAuth } from './context/AuthContext'
 import {
-  canAccessNavigationItem,
   NAVIGATION_ITEMS,
 } from './components/layout/roleNavigation'
-import { EditResourceRoute, NoAccess, RegisterNpdLeadRoute, RegisterResourceRoute } from './components/layout/AccessGuard'
+import {
+  EditResourceRoute,
+  RegisterNpdLeadRoute,
+  RegisterResourceRoute,
+  RoleGuard,
+} from './components/layout/AccessGuard'
 import { MainLayout } from './components/layout/MainLayout'
 import type { OperationsStatus } from './types'
 import { ResourcesPage } from './pages/Recursos/ResourcesPage'
@@ -27,31 +32,26 @@ interface ScreenProps {
 }
 
 function Screen({ roles, item }: Readonly<ScreenProps>) {
-  if (!canAccessNavigationItem(roles, item.id)) {
-    return <NoAccess />
-  }
-
+  let page: ReactNode
   if (item.id === 'resources') {
-    return <ResourcesPage />
-  }
-  if (item.id === 'projects') {
-    return <ProjectsPage />
-  }
-  if (item.id === 'arrivals') {
-    return <ArribosProximosPage />
-  }
-  if (item.id === 'users') {
-    return <UsuariosPage />
-  }
-  if (item.id === 'audit') {
-    return <AuditoriaPage />
+    page = <ResourcesPage />
+  } else if (item.id === 'projects') {
+    page = <ProjectsPage />
+  } else if (item.id === 'arrivals') {
+    page = <ArribosProximosPage />
+  } else if (item.id === 'users') {
+    page = <UsuariosPage />
+  } else if (item.id === 'audit') {
+    page = <AuditoriaPage />
+  } else {
+    page = (
+      <section className="screen">
+        <h1 className="page-heading">{item.label}</h1>
+      </section>
+    )
   }
 
-  return (
-    <section className="screen">
-      <h1 className="page-heading">{item.label}</h1>
-    </section>
-  )
+  return <RoleGuard role={roles} screen={item.screen}>{page}</RoleGuard>
 }
 
 export default function App({
@@ -89,12 +89,31 @@ export default function App({
           ))}
           <Route
             path="proyectos/:projectId"
-            element={canAccessNavigationItem(roles, 'projects') ? <ProjectDetailPage /> : <NoAccess />}
+            element={
+              <RoleGuard role={roles} screen="projects">
+                <ProjectDetailPage />
+              </RoleGuard>
+            }
           />
-          <Route path="auditoria/:resourceId" element={<AuditoriaPage />} />
+          <Route
+            path="auditoria/:resourceId"
+            element={
+              <RoleGuard role={roles} screen="audit">
+                <AuditoriaPage />
+              </RoleGuard>
+            }
+          />
           <Route path="recursos/nuevo" element={<RegisterResourceRoute roles={roles} />} />
           <Route path="recursos/nuevo/lider-npd" element={<RegisterNpdLeadRoute roles={roles} />} />
           <Route path="recursos/:resourceId/editar" element={<EditResourceRoute roles={roles} />} />
+          <Route
+            path="vacaciones"
+            element={<RoleGuard role={roles} screen="vacations"><section className="screen" /></RoleGuard>}
+          />
+          <Route
+            path="infosweb"
+            element={<RoleGuard role={roles} screen="infosweb"><section className="screen" /></RoleGuard>}
+          />
           <Route
             path="*"
             element={

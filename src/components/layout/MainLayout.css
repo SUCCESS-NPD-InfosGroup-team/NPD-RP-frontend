@@ -311,6 +311,22 @@
   color: var(--text-secondary);
 }
 
+.no-access__action {
+  justify-self: center;
+  padding: 8px 14px;
+  border: var(--border-width) solid var(--brand-navy);
+  border-radius: var(--radius);
+  background: var(--brand-navy);
+  color: var(--text-on-brand);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.no-access__action:hover {
+  background: var(--brand-navy);
+  color: var(--text-on-brand);
+}
+
 :where(a, button):focus-visible {
   outline: var(--focus-width) solid var(--brand-navy);
   outline-offset: var(--focus-offset);

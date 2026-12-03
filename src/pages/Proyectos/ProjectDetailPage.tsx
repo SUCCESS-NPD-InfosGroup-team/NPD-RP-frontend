@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Download, Pencil, Plus, RotateCcw, UserRoundPlus, UsersRound } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { canCreateProjects } from '../../components/layout/roleNavigation'
+import { canDo } from '../../config/permissionMatrix'
 import { ProjectManagementActions } from '../../components/proyectos/ProjectManagementActions'
 import { useProjectDetail } from '../../hooks/useProjectDetail'
 import { projectDetailApi } from '../../services/projectDetail.api'
@@ -32,7 +32,7 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
   const [exportError, setExportError] = useState('')
   const [reactivating, setReactivating] = useState(false)
   const [reactivationError, setReactivationError] = useState('')
-  const canManageProjects = canCreateProjects(roles)
+  const canManageProjects = canDo(roles, 'projects-create-edit')
 
   async function handleExportTeam(): Promise<void> {
     if (!project || empty || exportingTeam) return

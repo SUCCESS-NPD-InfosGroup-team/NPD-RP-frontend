@@ -39,7 +39,9 @@ vi.mock('../../services/arrivals', () => ({
 
 const auth = vi.hoisted(() => ({ isAdmin: true }));
 vi.mock('../../context/AuthContext', () => ({
-  useAuth: () => ({ hasRole: () => auth.isAdmin })
+  useAuth: () => ({
+    roles: [auth.isAdmin ? 'operations-administrator' : 'guest'],
+  }),
 }));
 
 vi.mock('../../components/recursos/ResourceDetailDrawer', () => ({
