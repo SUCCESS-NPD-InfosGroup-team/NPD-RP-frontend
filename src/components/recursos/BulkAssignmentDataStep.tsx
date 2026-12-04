@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { BulkAssignRow, useBulkAssign } from '../../hooks/useBulkAssign'
 import { getResourcesApi } from '../../services/resources'
 import type { CatalogItem, Catalogs } from '../../services/resources.types'
-import { addDaysIso, formatShortDate, todayIso } from '../../utils/dates'
+import { formatDateInput, formatShortDate, fromIsoDate, todayIso, toIsoDate } from '../../utils/dates'
 import { formatResourceDateTime } from './resourceDetailView'
 import { isMoveToProject } from './bulkAssignmentView'
 import { Button } from '../ui/Button'
@@ -105,20 +105,54 @@ function DateControl({
   visuallyHiddenLabel?: boolean
   onChange: (value: string) => void
 }) {
+  const [draft, setDraft] = useState<{
+    sourceValue: string
+    text: string
+    touched: boolean
+  } | null>(null)
+  const activeDraft = !disabled && draft?.sourceValue === value ? draft : null
+  const inputValue = activeDraft?.text ?? (value ? fromIsoDate(value) : '')
+
+  const isoValue = toIsoDate(inputValue)
+  const inputError = error ?? (activeDraft?.touched && inputValue && !isoValue
+    ? 'Ingresa una fecha válida en formato dd/mm/aaaa.'
+    : activeDraft?.touched && isoValue && isoValue <= todayIso()
+      ? 'La fecha final debe ser futura.'
+      : undefined)
+
   return (
     <label className="bulk-assignment-data__field" htmlFor={id}>
       <span className={visuallyHiddenLabel ? 'sr-only' : undefined}>{label}</span>
       <input
         id={id}
-        type="date"
-        min={addDaysIso(todayIso(), 1)}
-        value={value}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={10}
+        placeholder="dd/mm/aaaa"
+        value={inputValue}
         disabled={disabled}
-        aria-invalid={Boolean(error)}
-        aria-describedby={error ? `${id}-error` : undefined}
-        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={Boolean(inputError)}
+        aria-describedby={inputError ? `${id}-error` : undefined}
+        onChange={(event) => {
+          const nextInputValue = formatDateInput(event.target.value)
+          setDraft({ sourceValue: value, text: nextInputValue, touched: false })
+          const nextIsoValue = toIsoDate(nextInputValue)
+          if (!nextInputValue || nextIsoValue) onChange(nextIsoValue ?? '')
+        }}
+        onBlur={(event) => {
+          const nextInputValue = formatDateInput(event.currentTarget.value)
+          const nextIsoValue = toIsoDate(nextInputValue)
+          if (nextIsoValue) {
+            onChange(nextIsoValue)
+            setDraft({ sourceValue: nextIsoValue, text: nextInputValue, touched: true })
+          } else {
+            onChange('')
+            setDraft({ sourceValue: '', text: nextInputValue, touched: true })
+          }
+        }}
       />
-      {error && <small className="bulk-assignment-data__field-error" id={`${id}-error`}>{error}</small>}
+      {inputError && <small className="bulk-assignment-data__field-error" id={`${id}-error`}>{inputError}</small>}
     </label>
   )
 }
