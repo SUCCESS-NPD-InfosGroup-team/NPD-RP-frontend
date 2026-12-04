@@ -99,6 +99,8 @@ describe('ProjectsPage', () => {
       getCatalogs: vi.fn(),
       createResource: vi.fn(),
       updateResource: vi.fn(),
+      registerNpdLead: vi.fn(),
+      extendEndDate: vi.fn(),
       getResource: vi.fn(),
       fetchLastChange: vi.fn(),
     })

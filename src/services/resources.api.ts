@@ -3,6 +3,7 @@ import { read } from './projects.api'
 import type {
   CatalogItem,
   Catalogs,
+  ExtendEndDateRequest,
   NpdLeadRequest,
   ResourceLastChange,
   ResourceRequest,
@@ -86,6 +87,17 @@ export const resourcesApi = {
     // The NPD lead mark may have changed, and with it the «Líder NPD» list
     if (input.npdLead != null) listCache.delete(CATALOG_PATHS.npdLeads)
     return saved
+  },
+  async extendEndDate(id: number | string, input: ExtendEndDateRequest): Promise<ResourceResponse> {
+    return read<ResourceResponse>(await apiFetch(
+      'planner',
+      `/resources/${encodeURIComponent(String(id))}/end-date-extension`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      },
+    ))
   },
   async getResource(id: number | string, signal?: AbortSignal): Promise<ResourceResponse> {
     return read<ResourceResponse>(await apiFetch(

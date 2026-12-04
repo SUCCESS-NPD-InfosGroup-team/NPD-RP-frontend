@@ -64,6 +64,13 @@ export interface ResourceUpdateRequest extends ResourceRequest {
   version: number
 }
 
+/** POST /planner/resources/{id}/end-date-extension */
+export interface ExtendEndDateRequest {
+  version: number
+  endDate?: string
+  indefinite?: boolean
+}
+
 /** POST /planner/resources/npd-leads (SCRUM-242): only the employee record, marked as NPD lead */
 export interface NpdLeadRequest {
   employeeNumber: string
