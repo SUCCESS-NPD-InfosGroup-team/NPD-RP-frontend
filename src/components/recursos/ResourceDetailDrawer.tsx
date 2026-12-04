@@ -1,14 +1,16 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useResourceDetail } from '../../hooks/useResourceDetail'
 import type { Recurso } from '../../types'
 import type { ResourceLastChange, ResourceResponse } from '../../services/resources.types'
+import { ExtendEndDateModal } from './ExtendEndDateModal'
 import { AlertIcon, ClockIcon, EditIcon, XIcon } from '../icons'
 import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
 import { canPerformResourceAction } from './resourceDetailPermissions'
 import { calculateAssignmentRail } from './resourceAssignmentRail'
+import extendEndDateCalendarIcon from '../../assets/extend-end-date-calendar.svg'
 import {
   formatDaysToEnd,
   formatResourceDate,
@@ -21,17 +23,22 @@ interface ResourceDetailDrawerProps {
   resource: Recurso
   onClose: () => void
   onEdit: (resource: Recurso) => void
+  onEndDateExtended?: (resource: ResourceResponse) => void
+  onExtensionNotPending?: (message: string) => void
 }
 
 export function ResourceDetailDrawer({
   resource,
   onClose,
   onEdit,
+  onEndDateExtended,
+  onExtensionNotPending,
 }: Readonly<ResourceDetailDrawerProps>) {
   const { roles } = useAuth()
   const navigate = useNavigate()
   const {
     resource: detail,
+    replaceResource,
     lastChange,
     loading,
     error,
@@ -39,15 +46,16 @@ export function ResourceDetailDrawer({
     refetch,
   } = useResourceDetail(resource.id)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const [extendEndDateOpen, setExtendEndDateOpen] = useState(false)
 
   useEffect(() => {
     closeRef.current?.focus()
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !extendEndDateOpen) onClose()
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  }, [onClose, extendEndDateOpen])
 
   return (
     <div className="resource-detail-drawer__layer">
@@ -102,13 +110,19 @@ export function ResourceDetailDrawer({
               Cargando detalle…
             </div>
           )}
-          {error && (
+          {Boolean(error) && (
             <div className="resource-detail-drawer__state resource-detail-drawer__state--error" role="alert">
               <p>No se pudo cargar el detalle del recurso.</p>
               <Button variant="secondary" onClick={refetch}>Reintentar</Button>
             </div>
           )}
-          {!loading && !error && detail && <ResourceDetailContent detail={detail} />}
+          {!loading && !error && detail && (
+            <ResourceDetailContent
+              detail={detail}
+              canExtendEndDate={canPerformResourceAction(roles, 'extend-end-date')}
+              onExtendEndDate={() => setExtendEndDateOpen(true)}
+            />
+          )}
           {!loading && !error && detail && (
             <LastChangeSection lastChange={lastChange} error={lastChangeError} onRetry={refetch} />
           )}
@@ -126,11 +140,32 @@ export function ResourceDetailDrawer({
           )}
         </footer>
       </dialog>
+      {extendEndDateOpen && detail && (
+        <ExtendEndDateModal
+          resource={detail}
+          onClose={() => setExtendEndDateOpen(false)}
+          onSaved={(saved) => {
+            replaceResource(saved)
+            setExtendEndDateOpen(false)
+            onEndDateExtended?.(saved)
+          }}
+          onNotPending={(message) => onExtensionNotPending?.(message)}
+          onRefresh={refetch}
+        />
+      )}
     </div>
   )
 }
 
-function ResourceDetailContent({ detail }: Readonly<{ detail: ResourceResponse }>) {
+function ResourceDetailContent({
+  detail,
+  canExtendEndDate,
+  onExtendEndDate,
+}: Readonly<{
+  detail: ResourceResponse
+  canExtendEndDate: boolean
+  onExtendEndDate: () => void
+}>) {
   const assignment = detail.assignment
   return (
     <div className="resource-detail-drawer__content">
@@ -166,7 +201,23 @@ function ResourceDetailContent({ detail }: Readonly<{ detail: ResourceResponse }
                 )}
               />
             </dl>
-            {detail.situation.code === 'PENDIENTE_CONFIRMACION' && <PendingConfirmationNotice />}
+            {detail.situation.code === 'PENDIENTE_CONFIRMACION' && (
+              <>
+                <PendingConfirmationNotice />
+                {canExtendEndDate && (
+                  <div className="resource-detail-drawer__pending-actions">
+                    <Button
+                      variant="secondary"
+                      className="resource-detail-drawer__extend-button"
+                      icon={<img src={extendEndDateCalendarIcon} alt="" />}
+                      onClick={onExtendEndDate}
+                    >
+                      Extender fecha final
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         ) : <p className="resource-detail-drawer__empty">Sin proyecto</p>}
       </section>

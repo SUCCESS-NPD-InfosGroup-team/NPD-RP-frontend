@@ -97,6 +97,8 @@ export interface ApiError {
   /** Only on 409 CONCURRENT_MODIFICATION: who saved the record after it was read */
   updatedBy?: string
   updatedAt?: string
+  currentVersion?: number
+  updatedFields?: string[]
 }
 
 export class ApiRequestError extends Error implements ApiError {
@@ -111,6 +113,8 @@ export class ApiRequestError extends Error implements ApiError {
   readonly reason?: string
   readonly updatedBy?: string
   readonly updatedAt?: string
+  readonly currentVersion?: number
+  readonly updatedFields?: string[]
 
   constructor(error: ApiError) {
     super(error.detail)
@@ -126,5 +130,7 @@ export class ApiRequestError extends Error implements ApiError {
     this.reason = error.reason
     this.updatedBy = error.updatedBy
     this.updatedAt = error.updatedAt
+    this.currentVersion = error.currentVersion
+    this.updatedFields = error.updatedFields
   }
 }

@@ -108,6 +108,39 @@ describe('resourcesApi', () => {
     }))
   })
 
+  it.each([
+    [{ version: 7, endDate: '2027-03-31' }, '{"version":7,"endDate":"2027-03-31"}'],
+    [{ version: 7, indefinite: true }, '{"version":7,"indefinite":true}'],
+  ] as const)('extends the assignment end date with %s', async (input, body) => {
+    mockedApiFetch.mockResolvedValue(new Response(JSON.stringify({ id: 1045, version: 8 })))
+
+    await expect(resourcesApi.extendEndDate(1045, input)).resolves.toMatchObject({ version: 8 })
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      'planner',
+      '/resources/1045/end-date-extension',
+      expect.objectContaining({ method: 'POST', body }),
+    )
+  })
+
+  it('propagates extension errors, including validation and concurrency details', async () => {
+    mockedApiFetch.mockResolvedValue(new Response(JSON.stringify({
+      code: 'CONCURRENT_MODIFICATION',
+      detail: 'Otra persona guardó el recurso.',
+      currentVersion: 8,
+      updatedBy: 'maria',
+      updatedFields: ['assignment.endDate'],
+    }), { status: 409 }))
+
+    await expect(resourcesApi.extendEndDate(1045, { version: 7, endDate: '2027-03-31' }))
+      .rejects.toMatchObject({
+        status: 409,
+        code: 'CONCURRENT_MODIFICATION',
+        currentVersion: 8,
+        updatedBy: 'maria',
+        updatedFields: ['assignment.endDate'],
+      })
+  })
+
   it('keeps who saved the record on a 409 CONCURRENT_MODIFICATION', async () => {
     mockedApiFetch.mockResolvedValue(new Response(JSON.stringify({
       code: 'CONCURRENT_MODIFICATION', detail: 'Otra persona guardó el registro.', currentVersion: 4, updatedBy: 'lbatista',

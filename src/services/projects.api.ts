@@ -105,6 +105,8 @@ export async function read<T>(response: Response): Promise<T> {
     reason: body.reason,
     updatedBy: body.updatedBy,
     updatedAt: body.updatedAt,
+    currentVersion: body.currentVersion,
+    updatedFields: body.updatedFields,
   } satisfies ApiError)
 }
 

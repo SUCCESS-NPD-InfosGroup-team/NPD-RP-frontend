@@ -1230,6 +1230,11 @@ useEffect(() => {
             setRecursoSeleccionado(null);
             navigate(`/recursos/${resource.id}/editar`);
           }}
+          onEndDateExtended={(updatedResource) => {
+            setAssignmentToast(`Fecha final extendida para ${updatedResource.name}.`);
+            void fetchData();
+          }}
+          onExtensionNotPending={(message) => setAssignmentToast(message)}
         />
       )}
     </div>
