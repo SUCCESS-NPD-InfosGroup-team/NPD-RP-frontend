@@ -63,7 +63,6 @@ const roleCases: Array<[Role, string[]]> = [
   ],
   ['guest', ['Recursos', 'Proyectos']],
   ['customer-success', ['Recursos', 'Proyectos']],
-  ['npd-leader', ['Recursos', 'Proyectos']],
 ]
 
 interface AppOptions {
@@ -132,6 +131,8 @@ describe('role-based navigation', () => {
   it.each(roleCases)('shows only the permitted menu entries for %s', (role, labels) => {
     renderForRole(role)
     const navigation = screen.getByRole('navigation', { name: 'Navegación principal' })
+    expect(within(navigation).getAllByRole('link').map((link) => link.textContent?.trim()))
+      .toEqual(labels)
 
     for (const label of labels) {
       expect(within(navigation).getByRole('link', { name: new RegExp(label) }))
@@ -308,17 +309,6 @@ describe('role-based navigation', () => {
     expect(currentLink).toHaveClass('is-active')
   })
 
-  it.each(['/auditoria', '/auditoria/1045'])(
-    'marks the audit menu entry active at %s',
-    (path) => {
-      renderForRole('operations-administrator', path)
-
-      const currentLink = screen.getByRole('link', { name: /Auditoría/ })
-      expect(currentLink).toHaveAttribute('aria-current', 'page')
-      expect(currentLink).toHaveClass('is-active')
-    },
-  )
-
   it('keeps the resource identity in the audit breadcrumb', () => {
     renderForRole('operations-administrator', '/auditoria/1045')
 
@@ -360,7 +350,7 @@ describe('role-based navigation', () => {
       .toEqual(['Recursos', 'Proyectos', 'Tablero', 'Usuarios', 'Avisos', 'Auditoría'])
   })
 
-  it('shows audit in the top navigation for the administrator', () => {
+  it('keeps Arribos out of the main navigation and shows Auditoría', () => {
     renderForRole('operations-administrator')
 
     const navigation = screen.getByRole('navigation', { name: 'Navegación principal' })
@@ -406,8 +396,8 @@ describe('role-based navigation', () => {
       expect(getNavigationForRole(role).map(({ label }) => label)).toEqual(expectedLabels)
     }
 
-    expect(NAVIGATION_ITEMS).toHaveLength(9)
-    expect(canAccessNavigationItem('npd-leader', 'vacations')).toBe(true)
+    expect(NAVIGATION_ITEMS).toHaveLength(7)
+    expect(canAccessNavigationItem('npd-leader', 'resources')).toBe(false)
     expect(canAccessNavigationItem('customer-success', 'dashboard')).toBe(false)
     expect(canAccessNavigationItem('operations-administrator', 'audit')).toBe(true)
   })

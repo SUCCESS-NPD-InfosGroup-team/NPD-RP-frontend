@@ -8,20 +8,21 @@ describe('resource detail permissions', () => {
     expect(canPerformResourceAction(['operations-administrator'], 'history')).toBe(true)
   })
 
-  it.each(['npd-leader', 'customer-success'])('allows history for %s', (role) => {
+  it('allows Sales / Customer Success to view history without modifying it', () => {
+    const role = 'customer-success'
     expect(canPerformResourceAction([role], 'history')).toBe(true)
     expect(canPerformResourceAction([role], 'edit')).toBe(false)
     expect(canPerformResourceAction([role], 'audit')).toBe(false)
   })
 
-  it.each(['guest', 'unknown-role'])('does not allow actions for %s', (role) => {
+  it.each(['guest', 'npd-leader', 'unknown-role'])('does not allow actions for %s', (role) => {
     expect(canPerformResourceAction([role], 'edit')).toBe(false)
     expect(canPerformResourceAction([role], 'audit')).toBe(false)
     expect(canPerformResourceAction([role], 'history')).toBe(false)
   })
 
-  it('accepts legacy role labels and skips unknown roles', () => {
-    expect(canPerformResourceAction(['unknown-role', 'NPD Lead'], 'history')).toBe(true)
-    expect(canPerformResourceAction(['Operations administrator'], 'audit')).toBe(true)
+  it('denies access for legacy role labels', () => {
+    expect(canPerformResourceAction(['NPD Lead'], 'history')).toBe(false)
+    expect(canPerformResourceAction(['Operations administrator'], 'audit')).toBe(false)
   })
 })

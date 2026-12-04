@@ -12,8 +12,6 @@ import {
   PlusIcon,
   PlaneIcon,
   ShieldIcon,
-  SunIcon,
-  SyncIcon,
 } from '../icons'
 import {
   canAccessNavigationItem,
@@ -48,11 +46,9 @@ const iconById: Record<NavigationItemId, ComponentType> = {
   projects: FolderIcon,
   arrivals: PlaneIcon,
   dashboard: ChartIcon,
-  vacations: SunIcon,
   users: ShieldIcon,
   notifications: BellIcon,
   audit: ShieldIcon,
-  infosweb: SyncIcon,
 }
 
 export function MainLayout({

@@ -6,6 +6,7 @@ import { countNpdLeads, searchAllRecursos, searchRecursos } from '../../services
 import { getProjectsApi } from '../../services/projects';
 import { getResourcesApi } from '../../services/resources';
 import { useAuth } from '../../context/AuthContext';
+import { canEdit } from '../../config/permissionMatrix';
 import { ResourceDetailDrawer } from '../../components/recursos/ResourceDetailDrawer';
 import { BulkAssignmentPanel } from '../../components/recursos/BulkAssignmentPanel';
 import { useBulkAssign, type BulkAssignResource } from '../../hooks/useBulkAssign';
@@ -288,8 +289,8 @@ const TABLE_COLUMNS: Array<{ key: string; label: string; width: number; getValue
 ];
 
 export const ResourcesPage = () => {
-  const { hasRole } = useAuth();
-  const isAdmin = hasRole('operations-administrator');
+  const { roles } = useAuth();
+  const isAdmin = canEdit(roles, 'resources');
   const assignment = useBulkAssign();
   const selectionBarRef = useRef<HTMLDivElement>(null);
   const [selectionBarHeight, setSelectionBarHeight] = useState(0);
