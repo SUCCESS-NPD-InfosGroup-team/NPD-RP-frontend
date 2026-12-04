@@ -12,7 +12,7 @@ import type { ResourceSearchResponse } from '../../types';
 
 vi.mock('../../services/api', () => ({ searchRecursos: vi.fn(), searchAllRecursos: vi.fn(), countNpdLeads: vi.fn() }));
 vi.mock('../../services/bulkAssignment.api', () => ({
-  bulkAssignmentApi: { assignMembers: vi.fn() },
+  bulkAssignmentApi: { assignMembers: vi.fn(), removeMembers: vi.fn() },
   BulkAssignmentApiError: class extends Error {
     readonly status = 500;
     readonly code = 'API_ERROR';
@@ -58,6 +58,7 @@ const mockedSearchAll = vi.mocked(searchAllRecursos);
 let listClients: ReturnType<typeof vi.fn>;
 let listClientProjects: ReturnType<typeof vi.fn>;
 const mockedAssignMembers = vi.mocked(bulkAssignmentApi.assignMembers);
+const mockedRemoveMembers = vi.mocked(bulkAssignmentApi.removeMembers);
 const selectionCountMatcher = (_content: string, element: Element | null) =>
   element?.classList.contains('resource-selection-bar__count') ?? false;
 const assignmentResult: BulkAssignmentResponse = {
@@ -82,6 +83,11 @@ beforeEach(() => {
   mockedSearchAll.mockReset().mockResolvedValue(resourceSearchResponse.items);
   vi.mocked(countNpdLeads).mockReset().mockResolvedValue(0);
   mockedAssignMembers.mockReset().mockResolvedValue(assignmentResult);
+  mockedRemoveMembers.mockReset().mockResolvedValue({
+    project: { id: 1, name: 'DEYEL' },
+    removed: 1,
+    members: [{ id: 1, name: 'Ana Torres', version: 4 }],
+  });
   saveAs.mockReset();
   xlsx.json_to_sheet.mockClear();
   listClients = vi.fn().mockResolvedValue([{ id: '3', name: 'BANESCO', isInternal: false, active: true }]);
@@ -512,7 +518,7 @@ describe('ResourcesPage · BUG-03 edit', () => {
 
     expect(screen.getByText(selectionCountMatcher)).toHaveTextContent('1 seleccionado');
     expect(screen.getByRole('button', { name: 'Asignar a proyecto' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Quitar de proyecto' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Quitar de proyecto' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Exportar selección' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Cerrar selección' })).toBeEnabled();
 
@@ -544,6 +550,129 @@ describe('ResourcesPage · BUG-03 edit', () => {
     expect(mockedAssignMembers).toHaveBeenCalledOnce();
     expect(screen.queryByRole('dialog', { name: 'Asignar a proyecto' })).not.toBeInTheDocument();
     expect(screen.queryByText(selectionCountMatcher)).not.toBeInTheDocument();
+  });
+
+  it('confirms before removing selected collaborators and refreshes the resources list', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar Ana Torres' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar de proyecto' }));
+
+    const dialog = screen.getByRole('dialog', { name: '¿Quitar a Ana Torres del proyecto?' });
+    expect(within(dialog).getByText('Ana Torres · BANESCO · DEYEL')).toBeInTheDocument();
+    expect(mockedRemoveMembers).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Quitar del proyecto' }));
+
+    await waitFor(() => expect(mockedRemoveMembers).toHaveBeenCalledWith(1, {
+      members: [{ employeeId: 1, version: 3 }],
+    }));
+    expect(await screen.findByText('El colaborador quedó Sin proyecto.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '¿Quitar a Ana Torres del proyecto?' })).not.toBeInTheDocument();
+    expect(screen.queryByText(selectionCountMatcher)).not.toBeInTheDocument();
+    expect(mockedSearch).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses the single-project confirmation copy for several selected collaborators', async () => {
+    const secondResource = buildResource({
+      id: 2,
+      employeeNumber: '1050',
+      name: 'María Díaz',
+      version: 4,
+    });
+    mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+      resourceSearchResponse.items[0],
+      secondResource,
+    ]));
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar Ana Torres' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar María Díaz' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar de proyecto' }));
+
+    const dialog = screen.getByRole('dialog', { name: '¿Quitar a 2 colaboradores del proyecto?' });
+    expect(dialog).toHaveTextContent(/Quedarán como Sin proyecto/);
+    expect(within(dialog).getByText('Ana Torres · BANESCO · DEYEL')).toBeInTheDocument();
+    expect(within(dialog).getByText('María Díaz · BANESCO · DEYEL')).toBeInTheDocument();
+  });
+
+  it('notes selected collaborators who already have no project', async () => {
+    mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+      resourceSearchResponse.items[0],
+      buildResource({
+        id: 2,
+        employeeNumber: '1050',
+        name: 'Sin asignar',
+        projectId: null,
+        project: null,
+        client: null,
+        projectActive: null,
+      }),
+    ]));
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar Ana Torres' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar Sin asignar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar de proyecto' }));
+
+    const dialog = screen.getByRole('dialog', { name: '¿Quitar a Ana Torres del proyecto?' });
+    expect(within(dialog).getByText('1 seleccionado sin proyecto no se modificará.')).toBeInTheDocument();
+  });
+
+  it('disables removal when all selected collaborators are already without a project', async () => {
+    mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+      buildResource({ projectId: null, project: null, client: null }),
+    ]));
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar Ana Torres' }));
+
+    const removeButton = screen.getByRole('button', { name: 'Quitar de proyecto' });
+    expect(removeButton).toBeDisabled();
+    expect(removeButton).toHaveAttribute('title', 'Selecciona colaboradores que tengan un proyecto');
+    expect(screen.queryByRole('dialog', { name: /¿Quitar a/ })).not.toBeInTheDocument();
+  });
+
+  it('reports partial results when a Resources selection spans projects', async () => {
+    const secondResource = buildResource({
+      id: 2,
+      employeeNumber: '1050',
+      name: 'María Díaz',
+      projectId: 2,
+      project: { id: 2, name: 'Portal' },
+      client: { id: 2, name: 'COPA' },
+      version: 4,
+    });
+    mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+      resourceSearchResponse.items[0],
+      secondResource,
+    ]));
+    mockedRemoveMembers
+      .mockResolvedValueOnce({
+        project: { id: 1, name: 'DEYEL' },
+        removed: 1,
+        members: [{ id: 1, name: 'Ana Torres', version: 4 }],
+      })
+      .mockRejectedValueOnce(new Error('Network error'));
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar Ana Torres' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar María Díaz' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar de proyecto' }));
+
+    const dialog = screen.getByRole('dialog', { name: '¿Quitar a 2 colaboradores de sus proyectos?' });
+    expect(within(dialog).getByText('Ana Torres · BANESCO · DEYEL')).toBeInTheDocument();
+    expect(within(dialog).getByText('María Díaz · COPA · Portal')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Quitar 2 colaboradores' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Se quitaron 1 colaborador de otros proyectos. No se pudo completar la retirada: COPA · Portal: Network error',
+    );
+    expect(mockedRemoveMembers).toHaveBeenNthCalledWith(1, 1, {
+      members: [{ employeeId: 1, version: 3 }],
+    });
+    expect(mockedRemoveMembers).toHaveBeenNthCalledWith(2, 2, {
+      members: [{ employeeId: 2, version: 4 }],
+    });
+    expect(screen.getByText(selectionCountMatcher)).toHaveTextContent('1 seleccionado');
+    expect(within(dialog).queryByText('Ana Torres')).not.toBeInTheDocument();
+    expect(within(dialog).getByText('María Díaz · COPA · Portal')).toBeInTheDocument();
   });
 
   it('hides bulk selection checkboxes for non-admin roles in both Roster and Tabla views', async () => {
