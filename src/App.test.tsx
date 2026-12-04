@@ -87,7 +87,7 @@ describe('App', () => {
 
 describe('App routes', () => {
   it.each([
-    ['operations-administrator', ['Recursos', 'Proyectos', 'Tablero', 'Usuarios', 'Avisos']],
+    ['operations-administrator', ['Recursos', 'Proyectos', 'Tablero', 'Usuarios', 'Avisos', 'Auditoría']],
     ['customer-success', ['Recursos', 'Proyectos']],
     ['guest', ['Recursos', 'Proyectos']],
   ] as const)('shows the matrix menu for %s', (role, expectedLinks) => {

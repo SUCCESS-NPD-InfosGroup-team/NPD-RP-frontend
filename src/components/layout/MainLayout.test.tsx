@@ -59,7 +59,7 @@ vi.mock('../../services/api', async (importOriginal) => {
 const roleCases: Array<[Role, string[]]> = [
   [
     'operations-administrator',
-    ['Recursos', 'Proyectos', 'Tablero', 'Usuarios', 'Avisos'],
+    ['Recursos', 'Proyectos', 'Tablero', 'Usuarios', 'Avisos', 'Auditoría'],
   ],
   ['guest', ['Recursos', 'Proyectos']],
   ['customer-success', ['Recursos', 'Proyectos']],
@@ -347,17 +347,17 @@ describe('role-based navigation', () => {
 
   it('keeps the requested presentation order for the administrator menu', () => {
     expect(getNavigationForRole('operations-administrator').map(({ label }) => label))
-      .toEqual(['Recursos', 'Proyectos', 'Tablero', 'Usuarios', 'Avisos'])
+      .toEqual(['Recursos', 'Proyectos', 'Tablero', 'Usuarios', 'Avisos', 'Auditoría'])
   })
 
-  it('keeps Arribos and Auditoría out of the main navigation', () => {
+  it('keeps Arribos out of the main navigation and shows Auditoría', () => {
     renderForRole('operations-administrator')
 
     const navigation = screen.getByRole('navigation', { name: 'Navegación principal' })
     expect(within(navigation).queryByRole('link', { name: /Arribos próximos/ }))
       .not.toBeInTheDocument()
-    expect(within(navigation).queryByRole('link', { name: /Auditoría/ }))
-      .not.toBeInTheDocument()
+    expect(within(navigation).getByRole('link', { name: /Auditoría/ }))
+      .toBeInTheDocument()
   })
 
   it('places main navigation in the top bar without a side panel', () => {

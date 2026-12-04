@@ -60,7 +60,6 @@ export const NAVIGATION_ITEMS: readonly NavigationItem[] = [
     label: 'Auditoría',
     path: '/auditoria',
     screen: 'audit',
-    showInNavigation: false,
   },
 ]
 

@@ -40,8 +40,8 @@ Configura `VITE_USE_MOCK_API=true` antes de iniciar Vite.
 12. Abre **Matriz de permisos** y confirma que sea de solo lectura y muestre
     únicamente Operations administrator, Sales / Customer Success y Guest.
 13. Inicia sesión como Guest y como Sales / Customer Success; confirma que
-    `/usuarios`, `/tablero` y `/avisos` muestren **No tienes acceso a esta
-    pantalla** y que esos módulos no aparezcan en el menú.
+    `/usuarios`, `/tablero`, `/auditoria` y `/avisos` muestren **No tienes
+    acceso a esta pantalla** y que esos módulos no aparezcan en el menú.
 
 ## Prueba manual contra API
 
