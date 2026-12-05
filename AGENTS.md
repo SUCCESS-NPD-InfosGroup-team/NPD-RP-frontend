@@ -68,3 +68,5 @@ Current endpoints in the `history` module:
 
 - `GET /history/resources/{id}/audit-log`
 - `GET /history/resources/{id}/last-change`
+- `GET /history/resources/{id}/timeline?type=&from=&to=&page=&size=`
+- `GET /history/resources/{id}/timeline/summary`

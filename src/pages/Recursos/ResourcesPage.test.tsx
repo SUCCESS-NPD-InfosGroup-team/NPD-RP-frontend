@@ -45,8 +45,9 @@ vi.mock('../../context/AuthContext', () => ({
 }));
 
 vi.mock('../../components/recursos/ResourceDetailDrawer', () => ({
-  ResourceDetailDrawer: ({ onClose, onEdit, resource }: { onClose: () => void; onEdit: (resource: unknown) => void; resource: unknown }) => (
+  ResourceDetailDrawer: ({ onClose, onEdit, resource }: { onClose: () => void; onEdit: (resource: unknown) => void; resource: { id: string } }) => (
     <div role="dialog">
+      <output data-testid="selected-resource-id">{resource.id}</output>
       <button onClick={onClose}>Cerrar detalle del recurso</button>
       <button onClick={() => onEdit(resource)}>Editar registro</button>
     </div>
@@ -136,6 +137,30 @@ describe('ResourcesPage (HU-03)', () => {
     expect(await screen.findByRole('link', { name: /Ver los 3 eventos/ })).toHaveAttribute('href', '/arribos-proximos');
     expect(screen.queryByText('Fin de contrato ≤ 7 días')).not.toBeInTheDocument();
     expect(screen.queryByText('Colaboradores sin proyecto')).not.toBeInTheDocument();
+  });
+
+  it('reopens the selected resource when returning from its history', async () => {
+    renderPage({
+      pathname: '/recursos',
+      state: {
+        resource: {
+          id: '7',
+          nEmpleado: '#1045',
+          nombre: 'Ana Torres',
+          rol: 'QA Funcional',
+          cliente: 'BANESCO',
+          proyecto: 'DEYEL',
+          liderNPD: 'Lorena Batista',
+          nivel: 'N3',
+          estado: 'Activo',
+          fechaInicio: '2026-01-01',
+          fechaFin: '2026-12-31',
+        },
+      },
+    });
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('selected-resource-id')).toHaveTextContent('7');
   });
 
   it('opens the detail drawer from the table row and timeline row', async () => {

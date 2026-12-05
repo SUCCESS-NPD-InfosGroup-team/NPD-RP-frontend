@@ -313,11 +313,13 @@ export const ResourcesPage = () => {
   const selectionBarRef = useRef<HTMLDivElement>(null);
   const [selectionBarHeight, setSelectionBarHeight] = useState(0);
   const navigate = useNavigate();
+  const location = useLocation();
   const openRegisterResource = useOpenRegisterResource();
   const [recursos, setRecursos] = useState<Recurso[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [recursoSeleccionado, setRecursoSeleccionado] = useState<Recurso | null>(null);
+  const resourceFromHistory = (location.state as { resource?: Recurso } | null)?.resource;
+  const [recursoSeleccionado, setRecursoSeleccionado] = useState<Recurso | null>(() => resourceFromHistory ?? null);
   const [searchParams] = useSearchParams();
   const [filters, setFilters] = useState<Filters>(() => {
     const leaderId = searchParams.get(LEADER_PARAM);
@@ -327,7 +329,6 @@ export const ResourcesPage = () => {
   const [pageInfo, setPageInfo] = useState<PageInfo>(EMPTY_PAGE);
   /** Líderes NPD sin proyecto entre los resultados: no son colaboradores (SCRUM-242, CA-17) */
   const [leadTotal, setLeadTotal] = useState(0);
-  const location = useLocation();
   /** Al quitar la marca de líder NPD (SCRUM-242, HU-02 CA-12): a quién se le quitó y a cuántos lideraba */
   const [unmarkedLead, setUnmarkedLead] = useState(() => (location.state as NpdLeadUnmarkedState | null)?.npdLeadUnmarked);
   const [catalogError, setCatalogError] = useState(false);
@@ -393,6 +394,7 @@ export const ResourcesPage = () => {
 
 
   const openResourceDetail = (resource: Recurso) => setRecursoSeleccionado(resource);
+
   // BUG-01: opciones de los filtros desde la API; si fallan se avisa (BUG-02)
   const loadCatalogos = useCallback(async () => {
     try {
