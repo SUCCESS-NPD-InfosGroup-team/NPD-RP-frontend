@@ -1,4 +1,4 @@
-import { fireEvent, render as testingRender, screen } from '@testing-library/react'
+import { fireEvent, render as testingRender, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -319,6 +319,59 @@ describe('ResourceDetailDrawer', () => {
     expect(onEndDateExtended).toHaveBeenCalledWith(updated)
   })
 
+  it('removes a pending resource from the project and reports it', async () => {
+    const removed = { ...detail, version: 2, status: { code: 'BAJA' as const, label: 'Baja' }, assignment: null }
+    const replaceResource = vi.fn()
+    mockedUseAuth.mockReturnValue({ roles: ['operations-administrator'] })
+    mockedUseResourceDetail.mockReturnValue({
+      resource: {
+        ...detail,
+        situation: { code: 'PENDIENTE_CONFIRMACION' as const, label: 'Pendiente de confirmación' },
+        assignment: { ...detail.assignment, daysToEndDate: -7 },
+      },
+      loading: false,
+      error: undefined,
+      refetch: vi.fn(),
+      replaceResource,
+    })
+    const terminateResource = vi.fn().mockResolvedValue(removed)
+    mockedGetResourcesApi.mockResolvedValue({
+      getTerminationReasons: vi.fn().mockResolvedValue([{ id: 2, name: 'Renuncia' }]),
+      terminateResource,
+    })
+    const onResourceRemoved = vi.fn()
+    render(
+      <ResourceDetailDrawer resource={resource} onClose={vi.fn()} onEdit={vi.fn()} onResourceRemoved={onResourceRemoved} />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar del proyecto' }))
+    await screen.findByRole('option', { name: 'Renuncia' })
+    fireEvent.change(screen.getByLabelText('Motivo de desvinculación *'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Fecha de desvinculación *'), { target: { value: '2026-12-04' } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Quitar del proyecto' }).at(-1) as HTMLElement)
+
+    await waitFor(() => expect(onResourceRemoved).toHaveBeenCalledWith(removed))
+    expect(terminateResource).toHaveBeenCalledWith(7, { version: 1, termination: { date: '2026-12-04', reasonId: 2 } })
+    expect(replaceResource).toHaveBeenCalledWith(removed)
+  })
+
+  it('hides «Quitar del proyecto» without edit permission or outside the pending state', () => {
+    const pending = {
+      ...detail,
+      situation: { code: 'PENDIENTE_CONFIRMACION' as const, label: 'Pendiente de confirmación' },
+    }
+    mockedUseResourceDetail.mockReturnValue({ resource: pending, loading: false, error: undefined, refetch: vi.fn(), replaceResource: vi.fn() })
+
+    mockedUseAuth.mockReturnValue({ roles: ['guest'] })
+    const { rerender } = render(<ResourceDetailDrawer resource={resource} onClose={vi.fn()} onEdit={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'Quitar del proyecto' })).not.toBeInTheDocument()
+
+    mockedUseAuth.mockReturnValue({ roles: ['operations-administrator'] })
+    mockedUseResourceDetail.mockReturnValue({ resource: detail, loading: false, error: undefined, refetch: vi.fn(), replaceResource: vi.fn() })
+    rerender(<ResourceDetailDrawer resource={resource} onClose={vi.fn()} onEdit={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'Quitar del proyecto' })).not.toBeInTheDocument()
+  })
+
   it('renders the no-project state', () => {
     mockedUseResourceDetail.mockReturnValue({
       resource: { ...detail, assignment: null },
@@ -401,6 +454,26 @@ describe('ResourceDetailDrawer', () => {
     const changeLine = document.querySelector('.resource-detail-drawer__last-change p')
     expect(changeLine?.textContent?.replace(/\s+/g, ' ')).toMatch(/maria\.perez cambió Fecha final de 30 sep 2026 a 31 oct 2026 · \d{2} oct 2026, \d{2}:\d{2}\./)
     expect(screen.getByText('Fecha final', { selector: 'strong' })).toBeInTheDocument()
+  })
+
+  it.each(['Indefinido', '', '   ', 'no-es-fecha', '2026-99-99'])('does not crash when a changed date holds %j', (value) => {
+    mockedUseResourceDetail.mockReturnValue({
+      resource: detail,
+      lastChange: {
+        action: 'UPDATE',
+        actor: 'maria.perez',
+        occurredAt: '2026-10-02T15:14:00Z',
+        fields: [{ field: 'assignment.endDate', label: 'Fecha final', oldValue: '2026-09-30', newValue: value }],
+      },
+      lastChangeError: undefined,
+      loading: false,
+      error: undefined,
+      refetch: vi.fn(),
+    })
+    render(<ResourceDetailDrawer resource={resource} onClose={vi.fn()} onEdit={vi.fn()} />)
+
+    const changeLine = document.querySelector('.resource-detail-drawer__last-change p')
+    expect(changeLine?.textContent).toContain('de 30 sep 2026 a ')
   })
 
   it('renders a created resource change with empty previous values', () => {

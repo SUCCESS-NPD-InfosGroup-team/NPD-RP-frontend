@@ -71,6 +71,12 @@ export interface ExtendEndDateRequest {
   indefinite?: boolean
 }
 
+/** POST /planner/resources/{id}/termination: removes the resource from the project (Baja) */
+export interface TerminateResourceRequest {
+  version: number
+  termination: { date: string; reasonId: number }
+}
+
 /** POST /planner/resources/npd-leads (SCRUM-242): only the employee record, marked as NPD lead */
 export interface NpdLeadRequest {
   employeeNumber: string
