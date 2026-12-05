@@ -4,9 +4,11 @@ import { Field } from '../ui/Field'
 import { AlertIcon, FolderIcon, PlusIcon } from '../icons'
 import { NewProjectModal } from '../proyectos/NewProjectModal'
 import { ExistingResourceModal } from './ExistingResourceModal'
+import { ProjectPickerDrawer } from './ProjectPickerDrawer'
 import { getProjectsApi } from '../../services/projects'
 import { getResourcesApi } from '../../services/resources'
-import { ApiRequestError, type Client, type ClientProject, type Project } from '../../services/projects.types'
+import { Chip } from '../ui/Chip'
+import { ApiRequestError, type Client, type Project, type ProjectOption } from '../../services/projects.types'
 import type { Catalogs, CatalogItem, ResourceResponse, StatusOption } from '../../services/resources.types'
 import { formatDateInput, fromIsoDate, toIsoDate, todayIso } from '../../utils/dates'
 import {
@@ -15,18 +17,20 @@ import {
   FIELD_LABELS,
   fieldId,
   fieldsToFixErrors,
+  formerLeaderErrors,
   fromResourceResponse,
   orderedErrorFields,
   PROBATION_DAYS,
   previewSituation,
   probationInfo,
+  projectChoiceFromResource,
   toResourceRequest,
   validateResourceForm,
   withProjectChoice,
   type FieldErrors,
   type ResourceFormValues,
 } from './resourceForm'
-import { NO_PROJECT, projectSummaryDetail, projectTitle, toProjectOption, type ProjectChoice } from './registerProject'
+import { leaderCollaboratorsPath, NO_PROJECT, projectSummaryDetail, projectTitle, toProjectOption, type ProjectChoice } from './registerProject'
 import { RosterPreview } from './RosterPreview'
 import './RegisterResourcePage.css'
 
@@ -34,15 +38,14 @@ interface RegisterResourceFormProps {
   canCreateProjects: boolean
   /** With an id the form edits that resource (HU-02): GET to prefill and PUT to save */
   resourceId?: number | string
-  /**
-   * Registering (SCRUM-84): the project chosen in step 1, shown fixed. Editing ignores it and keeps
-   * the client and project selectors.
-   */
+  /** Registering (SCRUM-84): the project chosen in step 1, shown fixed. */
   projectChoice?: ProjectChoice
   /** «Cambiar proyecto» / «Elegir proyecto»: back to step 1 without losing what was typed */
   onChangeProject?: () => void
   /** A project made with «Crear proyecto» while registering becomes the chosen one */
   onProjectChoice?: (choice: ProjectChoice) => void
+  /** Notifies parent page when the record is fetched in edit mode (for CA-09 breadcrumb/context) */
+  onRecordLoaded?: (resource: ResourceResponse) => void
   /** Called with the saved record, after registering or editing it */
   onSaved: (resource: ResourceResponse) => void
   onCancel: () => void
@@ -151,7 +154,7 @@ function probationText(probation: { endDate?: string; vacationMonth?: number }):
   return `Se calcula con la fecha de inicio de contrato: día ${PROBATION_DAYS}. Puedes marcarlo o desmarcarlo después.`
 }
 
-function ErrorSummary({
+export function ErrorSummary({
   errorFields,
   generalError,
   summaryRef,
@@ -233,44 +236,10 @@ function AssignmentFields({ values, update, fieldProps, catalogs }: Readonly<Ass
   )
 }
 
-interface EditAssignmentPanelProps extends AssignmentFieldsProps {
-  changeClient: (clientId: string) => void
-  clients: Client[]
-  visibleProjects: ClientProject[]
-  selectedProject: ClientProject | undefined
-}
-
-/** Editing (HU-02): the current project loads in the client and project selectors */
-function EditAssignmentPanel({
-  values,
-  update,
-  changeClient,
-  fieldProps,
-  clients,
-  visibleProjects,
-  selectedProject,
-  catalogs,
-}: Readonly<EditAssignmentPanelProps>) {
-  if (!values.withProject) {
-    return <p className="resource-form__note">Se registra sin cliente, proyecto, líder ni fecha final. Podrás asignarle un proyecto después.</p>
-  }
-  return (
-    <div className="resource-form__panel resource-form__grid">
-      <Field {...fieldProps('assignment.clientId')} label="Cliente *" type="select" value={values.clientId} onChange={(event) => changeClient(event.target.value)} options={[{ value: '', label: 'Selecciona un cliente' }, ...clients.map((client) => ({ value: client.id, label: client.name }))]} />
-      <div className="resource-form__span-2">
-        <Field {...fieldProps('assignment.projectId')} label="Proyecto asignado *" type="select" value={values.projectId} disabled={!values.clientId} onChange={(event) => update('projectId', event.target.value)} options={[{ value: '', label: values.clientId ? 'Selecciona un proyecto' : 'Elige primero el cliente' }, ...visibleProjects.map((project) => ({ value: project.id, label: project.name }))]} />
-        {selectedProject && <p className="resource-form__help">{projectSummaryDetail(selectedProject)}</p>}
-        {values.clientId && visibleProjects.length === 0 && (
-          <p className="resource-form__help">Este cliente no tiene proyectos activos. Usa «Crear proyecto».</p>
-        )}
-      </div>
-      <AssignmentFields values={values} update={update} fieldProps={fieldProps} catalogs={catalogs} />
-    </div>
-  )
-}
-
 interface ChosenProjectSectionProps extends AssignmentFieldsProps {
+  editing: boolean
   choice: ProjectChoice
+  initialProject?: ProjectOption
   terminated: boolean
   canCreateProjects: boolean
   onChangeProject?: () => void
@@ -278,11 +247,14 @@ interface ChosenProjectSectionProps extends AssignmentFieldsProps {
 }
 
 /**
- * Registering (SCRUM-84, CA-01): the project from step 1 as a fixed summary with «Cambiar
- * proyecto», and the assignment of the person in it.
+ * Registering (SCRUM-84, CA-01) & Editing (SCRUM-125, CA-09):
+ * Shows the project as a fixed summary with «Cambiar proyecto» / «Cambiar de proyecto»,
+ * and warns «Saldrá de <cliente · proyecto>» before saving when changing or removing a project.
  */
 function ChosenProjectSection({
+  editing,
   choice,
+  initialProject,
   terminated,
   canCreateProjects,
   onChangeProject,
@@ -293,8 +265,16 @@ function ChosenProjectSection({
   catalogs,
 }: Readonly<ChosenProjectSectionProps>) {
   const project = choice.kind === 'project' ? choice.project : undefined
-  // A project error from the API points at «Cambiar proyecto», the only way to fix it
   const projectError = fieldProps('assignment.projectId').error ?? fieldProps('assignment.clientId').error
+  const leavingInitialProject = Boolean(
+    editing && initialProject && (!project || project.id !== initialProject.id),
+  )
+
+  let changeLabel = 'Elegir proyecto'
+  if (project) {
+    changeLabel = editing ? 'Cambiar de proyecto' : 'Cambiar proyecto'
+  }
+
   return (
     <section className="resource-form__section" aria-labelledby="resource-form-project">
       <h2 id="resource-form-project">{project ? 'Asignación en este proyecto' : 'Proyecto'}</h2>
@@ -307,14 +287,26 @@ function ChosenProjectSection({
         <span className="resource-form__chosen-icon"><FolderIcon /></span>
         <div>
           <strong>{project ? projectTitle(project) : 'Sin proyecto por ahora'}</strong>
-          <small>{project ? projectSummaryDetail(project) : 'Se registrará como Sin proyecto. Podrás asignarlo después desde Proyectos.'}</small>
+          <small>
+            {project
+              ? projectSummaryDetail(project)
+              : editing
+                ? 'Actualmente sin proyecto asignado. Usa «Elegir proyecto» si deseas asignarlo.'
+                : 'Se registrará como Sin proyecto. Podrás asignarlo después desde Proyectos.'}
+          </small>
         </div>
         {onChangeProject && (
           <Button id={fieldId('assignment.projectId')} variant="secondary" onClick={onChangeProject}>
-            {project ? 'Cambiar proyecto' : 'Elegir proyecto'}
+            {changeLabel}
           </Button>
         )}
       </div>
+      {leavingInitialProject && initialProject && (
+        <p className="resource-form__warning" role="status">
+          <AlertIcon />
+          <span>Saldrá de <strong>{projectTitle(initialProject)}</strong> al guardar los cambios.</span>
+        </p>
+      )}
       {projectError && <p className="resource-form__error" role="alert">{projectError}</p>}
       {canCreateProjects && (
         <div className="resource-form__create-project">
@@ -335,9 +327,76 @@ function ChosenProjectSection({
           <AssignmentFields values={values} update={update} fieldProps={fieldProps} catalogs={catalogs} />
         </div>
       )}
-      {!project && (
+      {!project && !editing && (
         <p className="resource-form__info">
           Se registrará como <strong>Sin proyecto</strong>. Aparecerá primero al agregar colaboradores desde Proyectos.
+        </p>
+      )}
+    </section>
+  )
+}
+
+/** The NPD lead mark as the record was read (SCRUM-242) */
+interface NpdLeadRecord {
+  id: number
+  npdLead: boolean
+  collaborators: number
+}
+
+function collaboratorsText(count: number): string {
+  return count === 1 ? '1 colaborador' : `${count} colaboradores`
+}
+
+interface NpdLeadSectionProps {
+  record: NpdLeadRecord
+  checked: boolean
+  terminated: boolean
+  error?: string
+  onChange: (checked: boolean) => void
+}
+
+/**
+ * HU-02 CA-10, CA-11 and CA-13 (SCRUM-242): marks or unmarks the person as NPD lead, shows how many
+ * collaborators they lead and warns before unmarking a lead who still has some.
+ */
+function NpdLeadSection({ record, checked, terminated, error, onChange }: Readonly<NpdLeadSectionProps>) {
+  const unmarking = record.npdLead && !checked
+  return (
+    <section className="resource-form__section" aria-labelledby="resource-form-npd-lead">
+      <h2 id="resource-form-npd-lead">Líder NPD</h2>
+      <div className="resource-form__npd-lead">
+        <label className="resource-form__probation-box">
+          <input
+            id={fieldId('npdLead')}
+            type="checkbox"
+            checked={checked}
+            // Someone on Baja cannot be marked; a lead can still be unmarked
+            disabled={terminated && !checked}
+            onChange={(event) => onChange(event.target.checked)}
+          />
+          <strong>Es Líder NPD</strong>
+          <small>
+            {terminated && !checked
+              ? 'Una persona de Baja no se puede marcar como Líder NPD.'
+              : 'Se puede elegir en el selector «Líder NPD». Si la desmarcas, ya no se podrá elegir. No hay ningún usuario de la plataforma asociado.'}
+          </small>
+        </label>
+        {record.npdLead && (
+          <div className="resource-form__npd-lead-count">
+            <span className="resource-form__probation-label">Colaboradores a cargo</span>
+            <Chip tone="info">{collaboratorsText(record.collaborators)}</Chip>
+            {record.collaborators > 0 && <a href={leaderCollaboratorsPath(record.id)}>Ver sus colaboradores</a>}
+          </div>
+        )}
+      </div>
+      {error && <p className="resource-form__error" role="alert">{error}</p>}
+      {unmarking && record.collaborators > 0 && (
+        <p className="resource-form__warning" role="status">
+          <AlertIcon />
+          <span>
+            Lidera a <strong>{collaboratorsText(record.collaborators)}</strong>. Al guardar ya no se podrá elegir como
+            Líder NPD, y sus colaboradores deberán elegir un líder actual la próxima vez que se edite su registro.
+          </span>
         </p>
       )}
     </section>
@@ -406,11 +465,15 @@ export function RegisterResourceForm({
   projectChoice = NO_PROJECT,
   onChangeProject,
   onProjectChoice,
+  onRecordLoaded,
   onSaved,
   onCancel,
 }: Readonly<RegisterResourceFormProps>) {
   const mode: FormMode = resourceId === undefined ? 'create' : 'edit'
   const [values, setValues] = useState<ResourceFormValues>(EMPTY_RESOURCE_FORM)
+  const [editProjectChoice, setEditProjectChoice] = useState<ProjectChoice>(NO_PROJECT)
+  const [initialEditProject, setInitialEditProject] = useState<ProjectOption | undefined>()
+  const [editPickerOpen, setEditPickerOpen] = useState(false)
   const [version, setVersion] = useState<number>()
   const [toFix, setToFix] = useState<string[]>([])
   const [stale, setStale] = useState(false)
@@ -422,11 +485,11 @@ export function RegisterResourceForm({
   const [catalogs, setCatalogs] = useState<Catalogs>()
   const [catalogsError, setCatalogsError] = useState(false)
   const [clients, setClients] = useState<Client[]>([])
-  const [clientProjects, setClientProjects] = useState<ClientProject[]>([])
-  const [projectsReload, setProjectsReload] = useState(0)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   /** Registering with an employee number that is already taken: whose it is */
   const [existing, setExisting] = useState<{ id: number; employeeNumber: string }>()
+  /** Edit mode: the NPD lead mark and collaborators as read (SCRUM-242) */
+  const [npdLeadRecord, setNpdLeadRecord] = useState<NpdLeadRecord>()
   const summaryRef = useRef<HTMLDivElement>(null)
 
   const loadCatalogs = useCallback(() => {
@@ -453,26 +516,21 @@ export function RegisterResourceForm({
 
   /** Edit mode: prefills the form with the record and the version the PUT will send */
   const applyRecord = useCallback((resource: ResourceResponse) => {
-    setValues(fromResourceResponse(resource))
+    const initialChoice = projectChoiceFromResource(resource)
+    setValues(withProjectChoice(fromResourceResponse(resource), initialChoice))
+    setEditProjectChoice(initialChoice)
+    setInitialEditProject(initialChoice.kind === 'project' ? initialChoice.project : undefined)
     setVersion(resource.version)
     setToFix(resource.fieldsToFix)
-    setErrors(fieldsToFixErrors(resource.fieldsToFix))
+    setNpdLeadRecord({ id: resource.id, npdLead: resource.npdLead ?? false, collaborators: resource.collaborators ?? 0 })
+    setErrors({ ...fieldsToFixErrors(resource.fieldsToFix), ...formerLeaderErrors(resource) })
     setGeneralError('')
     setShowSummary(false)
     setStale(false)
-  }, [])
+    onRecordLoaded?.(resource)
+  }, [onRecordLoaded])
   const { loadState, reload } = useResourceRecord(resourceId, applyRecord)
   const reloadRecord = () => { void reload() }
-
-  useEffect(() => {
-    if (!values.clientId) return
-    let current = true
-    void getProjectsApi()
-      .then((api) => api.listClientProjects(values.clientId))
-      .then((items) => { if (current) setClientProjects(items) })
-      .catch(() => { if (current) setClientProjects([]) })
-    return () => { current = false }
-  }, [values.clientId, projectsReload])
 
   useEffect(() => {
     if (showSummary) summaryRef.current?.focus()
@@ -492,30 +550,29 @@ export function RegisterResourceForm({
 
   function changeHireDate(hireDate: string): void {
     update('hireDate', hireDate)
-    // A new hire date brings back the calculated probation until the user marks it again
     update('onProbation', null)
   }
 
-  function changeClient(clientId: string): void {
-    update('clientId', clientId)
-    update('projectId', '')
-    if (!clientId) setClientProjects([])
-  }
-
-  function handleProjectCreated(project: Project): void {
-    loadClients()
-    if (mode === 'create') {
-      onProjectChoice?.({ kind: 'project', project: toProjectOption(project) })
-      return
-    }
-    setValues((previous) => ({ ...previous, withProject: true, clientId: project.client.id, projectId: project.id }))
+  function chooseEditProject(choice: ProjectChoice): void {
+    setEditPickerOpen(false)
+    setEditProjectChoice(choice)
+    setValues((previous) => withProjectChoice(previous, choice))
     setErrors((previous) => {
       const next = { ...previous }
       delete next['assignment.clientId']
       delete next['assignment.projectId']
       return next
     })
-    setProjectsReload((count) => count + 1)
+  }
+
+  function handleProjectCreated(project: Project): void {
+    loadClients()
+    const option = toProjectOption(project)
+    if (mode === 'create') {
+      onProjectChoice?.({ kind: 'project', project: option })
+      return
+    }
+    chooseEditProject({ kind: 'project', project: option })
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -523,7 +580,7 @@ export function RegisterResourceForm({
     if (saving) return
     setGeneralError('')
     setDuplicate(undefined)
-    const validation = validateResourceForm(formValues, todayIso())
+    const validation = validateResourceForm(formValues, todayIso(), toFix)
     setErrors(validation)
     setShowSummary(false)
     if (Object.keys(validation).length > 0) {
@@ -535,9 +592,11 @@ export function RegisterResourceForm({
     try {
       const api = await getResourcesApi()
       const request = toResourceRequest(formValues, todayIso())
+      // Only a changed mark is sent: null keeps it as it is (SCRUM-242)
+      const npdLead = npdLeadRecord && formValues.npdLead !== npdLeadRecord.npdLead ? formValues.npdLead : null
       const resource = resourceId === undefined
         ? await api.createResource(request)
-        : await api.updateResource(resourceId, { ...request, version: version ?? 0 })
+        : await api.updateResource(resourceId, { ...request, npdLead, version: version ?? 0 })
       onSaved(resource)
     } catch (cause) {
       handleApiError(cause)
@@ -553,7 +612,6 @@ export function RegisterResourceForm({
     if (outcome.duplicate) setDuplicate(outcome.duplicate)
     if (outcome.generalError) setGeneralError(outcome.generalError)
     setStale(Boolean(outcome.stale))
-    // Registering: offer to assign the person who has that N° instead of a duplicate (SCRUM-84, CA-04)
     const existingId = mode === 'create' ? existingResourceOf(cause) : undefined
     if (existingId !== undefined) setExisting({ id: existingId, employeeNumber: formValues.employeeNumber.trim() })
   }
@@ -565,17 +623,14 @@ export function RegisterResourceForm({
   })
 
   const editing = mode === 'edit'
-  // Registering: client and project come from step 1, not from the form
-  const formValues = editing ? values : withProjectChoice(values, projectChoice)
+  const activeChoice = editing ? editProjectChoice : projectChoice
+  const formValues = withProjectChoice(values, activeChoice)
   const errorFields = orderedErrorFields(errors)
   const terminated = formValues.status === 'BAJA'
   const today = todayIso()
   const probation = probationInfo(formValues, today)
   const situation = previewSituation(formValues)
-  const selectedProject = clientProjects.find((project) => project.id === values.projectId)
-  const visibleProjects = values.clientId ? clientProjects : []
-  const chosenProject = projectChoice.kind === 'project' ? projectChoice.project : undefined
-  const previewProjectName = editing ? selectedProject?.name : chosenProject?.name
+  const chosenProject = activeChoice.kind === 'project' ? activeChoice.project : undefined
 
   if (loadState !== 'ready') return <RecordLoadState loadState={loadState} onRetry={reloadRecord} />
 
@@ -601,7 +656,7 @@ export function RegisterResourceForm({
       <div className="resource-form__layout">
         <form className="resource-form__card" noValidate onSubmit={(event) => void handleSubmit(event)} aria-label={editing ? 'Editar recurso' : 'Registrar recurso'}>
           <section className="resource-form__section" aria-labelledby="resource-form-collaborator">
-            <h2 id="resource-form-collaborator">Colaborador</h2>
+            <h2 id="resource-form-collaborator">Datos del colaborador</h2>
             <p className="resource-form__hint">Datos de la persona en Infosgroup. No cambian al pasar de un proyecto a otro.</p>
             <div className="resource-form__grid">
               <div>
@@ -666,50 +721,28 @@ export function RegisterResourceForm({
               )}
             </div>
           </section>
-
-          {editing ? (
-            <section className="resource-form__section" aria-labelledby="resource-form-project">
-              <h2 id="resource-form-project">Proyecto</h2>
-              <p className="resource-form__hint">Una persona está en un solo proyecto. El líder, el rol y la fecha final son suyos, aunque comparta proyecto con otros.</p>
-              {terminated ? (
-                <p className="resource-form__note">Con Estado = Baja la persona se registra sin proyecto.</p>
-              ) : (
-                <>
-                  <div className="resource-form__project-bar">
-                    <fieldset className="resource-form__toggle" aria-label="¿Tiene proyecto?">
-                      <button type="button" aria-pressed={values.withProject} className={values.withProject ? 'is-active' : ''} onClick={() => update('withProject', true)}>Con proyecto</button>
-                      <button type="button" aria-pressed={!values.withProject} className={values.withProject ? '' : 'is-active'} onClick={() => update('withProject', false)}>Sin proyecto por ahora</button>
-                    </fieldset>
-                    {canCreateProjects && (
-                      <Button variant="ghost" icon={<PlusIcon />} onClick={() => setNewProjectOpen(true)}>Crear proyecto</Button>
-                    )}
-                  </div>
-                  <EditAssignmentPanel
-                    values={values}
-                    update={update}
-                    changeClient={changeClient}
-                    fieldProps={fieldProps}
-                    clients={clients}
-                    visibleProjects={visibleProjects}
-                    selectedProject={selectedProject}
-                    catalogs={catalogs}
-                  />
-                </>
-              )}
-            </section>
-          ) : (
-            <ChosenProjectSection
-              choice={projectChoice}
+          {editing && npdLeadRecord && (
+            <NpdLeadSection
+              record={npdLeadRecord}
+              checked={values.npdLead}
               terminated={terminated}
-              canCreateProjects={canCreateProjects}
-              onChangeProject={onChangeProject}
-              onCreateProject={() => setNewProjectOpen(true)}
-              values={values}
-              update={update}
-              fieldProps={fieldProps}
-              catalogs={catalogs}
+              error={errors.npdLead}
+              onChange={(checked) => update('npdLead', checked)}
             />
           )}
+          <ChosenProjectSection
+            editing={editing}
+            choice={activeChoice}
+            initialProject={initialEditProject}
+            terminated={terminated}
+            canCreateProjects={canCreateProjects}
+            onChangeProject={editing ? () => setEditPickerOpen(true) : onChangeProject}
+            onCreateProject={() => setNewProjectOpen(true)}
+            values={values}
+            update={update}
+            fieldProps={fieldProps}
+            catalogs={catalogs}
+          />
 
           <footer className="resource-form__actions">
             <p>Cada cambio queda en la auditoría con tu usuario, la fecha y los valores.</p>
@@ -725,10 +758,20 @@ export function RegisterResourceForm({
           probationEnd={probation.endDate}
           onProbation={probation.checked}
           project={!terminated && formValues.withProject
-            ? { name: previewProjectName, endDate: toIsoDate(values.endDate), indefinite: values.indefinite }
+            ? { name: chosenProject?.name, endDate: toIsoDate(values.endDate), indefinite: values.indefinite }
             : undefined}
         />
       </div>
+
+      {editing && (
+        <ProjectPickerDrawer
+          open={editPickerOpen}
+          canCreateProjects={canCreateProjects}
+          initialChoice={editProjectChoice}
+          onContinue={chooseEditProject}
+          onClose={() => setEditPickerOpen(false)}
+        />
+      )}
 
       <NewProjectModal
         open={newProjectOpen}

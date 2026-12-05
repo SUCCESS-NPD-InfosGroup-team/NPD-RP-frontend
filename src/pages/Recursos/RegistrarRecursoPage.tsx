@@ -2,20 +2,24 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { RegisterResourceForm } from '../../components/recursos/RegisterResourceForm'
+import type { ResourceResponse } from '../../services/resources.types'
 import { ProjectPickerDrawer } from '../../components/recursos/ProjectPickerDrawer'
 import {
   NO_PROJECT,
+  NPD_LEAD_REGISTER_PATH,
   parseProjectParam,
   projectTitle,
   REGISTER_STEPS,
   registerNavigationState,
   registerResourcePath,
   type ProjectChoice,
+  type NpdLeadUnmarkedState,
   type ProjectParam,
   type RegisterNavigationState,
 } from '../../components/recursos/registerProject'
 import { Button } from '../../components/ui/Button'
 import { Stepper } from '../../components/ui/Stepper'
+import { Chip } from '../../components/ui/Chip'
 import { AlertIcon, ChevRightIcon } from '../../components/icons'
 import { getProjectsApi } from '../../services/projects'
 import type { ProjectOption } from '../../services/projects.types'
@@ -125,6 +129,7 @@ export function RegistrarRecursoPage() {
         canCreateProjects
         initialChoice={currentChoice}
         onContinue={choose}
+        onRegisterNpdLead={() => navigate(NPD_LEAD_REGISTER_PATH, { replace: true })}
         // Without a project there is no step 2 to go back to
         onClose={state.status === 'missing' ? backToRoster : () => setPickerOpen(false)}
       />
@@ -133,24 +138,74 @@ export function RegistrarRecursoPage() {
 }
 
 /** /recursos/:resourceId/editar (BUG-03, HU-02): same form, prefilled with GET and saved with PUT */
+interface EditLocationState {
+  fromProject?: { id: number | string; name: string }
+}
+
+/** /recursos/:resourceId/editar (SCRUM-125, HU-02 CA-09): opens in project context when assigned */
 export const EditarRecursoPage = () => {
   const { resourceId } = useParams<{ resourceId: string }>()
+  const location = useLocation()
   const navigate = useNavigate()
-  const backToRoster = () => navigate('/recursos')
+  const [loadedResource, setLoadedResource] = useState<ResourceResponse | null>(null)
+  const fromProject = (location.state as EditLocationState | null)?.fromProject
+
+  const projectContext = loadedResource?.assignment
+    ? { id: String(loadedResource.assignment.project.id), name: loadedResource.assignment.project.name }
+    : fromProject
+      ? { id: String(fromProject.id), name: fromProject.name }
+      : undefined
+
+  const personLabel = loadedResource?.name ?? 'Editar recurso'
+  const returnPath = fromProject ? `/proyectos/${fromProject.id}` : '/recursos'
+  const goBack = () => navigate(returnPath)
+
+  /**
+   * HU-02 CA-12 (SCRUM-242): after unmarking a lead who still led collaborators, Recursos says so and
+   * offers «Ver sus colaboradores».
+   */
+  function afterSave(saved: ResourceResponse): void {
+    const collaborators = loadedResource?.collaborators ?? 0
+    if (loadedResource?.npdLead && saved.npdLead === false && collaborators > 0) {
+      const state: NpdLeadUnmarkedState = { npdLeadUnmarked: { id: saved.id, name: saved.name, collaborators } }
+      navigate('/recursos', { state })
+      return
+    }
+    goBack()
+  }
 
   return (
-    <div style={{ padding: '20px' }}>
-      <div style={{ marginBottom: '20px' }}>
-        <h2 style={{ fontSize: '22px' }}>Editar Recurso</h2>
-        <p style={{ color: '#666', fontSize: '14px' }}>
-          Cada cambio queda en la auditoría con tu usuario, la fecha y los valores anteriores.
-        </p>
-      </div>
+    <div className="resource-form" style={{ padding: '20px' }}>
+      <nav className="resource-form__breadcrumb" aria-label="Ruta">
+        {projectContext ? (
+          <>
+            <Link to="/proyectos">Proyectos</Link>
+            <ChevRightIcon />
+            <Link to={`/proyectos/${projectContext.id}`}>{projectContext.name}</Link>
+            <ChevRightIcon />
+            <span aria-current="page">{personLabel}</span>
+          </>
+        ) : (
+          <>
+            <Link to="/recursos">Recursos</Link>
+            <ChevRightIcon />
+            <span aria-current="page">{personLabel}</span>
+          </>
+        )}
+      </nav>
+      <h1 className="page-heading">
+        Editar Recurso{' '}
+        {loadedResource?.npdLead && <Chip tone="info">{`Líder NPD · lidera a ${loadedResource.collaborators ?? 0}`}</Chip>}
+      </h1>
+      <p className="resource-form__intro">
+        Cada cambio queda en la auditoría con tu usuario, la fecha y los valores anteriores.
+      </p>
       <RegisterResourceForm
         canCreateProjects
         resourceId={resourceId}
-        onSaved={backToRoster}
-        onCancel={backToRoster}
+        onRecordLoaded={setLoadedResource}
+        onSaved={afterSave}
+        onCancel={goBack}
       />
     </div>
   )

@@ -14,6 +14,9 @@ vi.mock('./components/recursos/RecursosGantt', () => ({
 vi.mock('./pages/Recursos/ResourcesPage', () => ({
   ResourcesPage: () => <h1>Recursos</h1>
 }))
+vi.mock('./pages/Recursos/CollaboratorTimelinePage', () => ({
+  CollaboratorTimelinePage: () => <h1>Historial del colaborador</h1>,
+}))
 
 vi.mock('./auth/keycloak', async () => (await import('./test/keycloakMock')).fakeAuthModule)
 
@@ -21,11 +24,10 @@ const routeCases = [
   ['/recursos', 'Recursos'],
   ['/arribos-proximos', 'Arribos próximos'],
   ['/tablero', 'Tablero'],
-  ['/vacaciones', 'Vacaciones'],
   ['/usuarios', 'Usuarios'],
   ['/avisos', 'Avisos'],
   ['/auditoria', 'Auditoría'],
-  ['/infosweb', 'Infosweb'],
+  ['/recursos/1045/historial', 'Historial del colaborador'],
 ] as const
 
 function setRoles(role: unknown) {
@@ -88,6 +90,20 @@ describe('App', () => {
 })
 
 describe('App routes', () => {
+  it.each([
+    ['operations-administrator', ['Recursos', 'Proyectos', 'Tablero', 'Usuarios', 'Avisos', 'Auditoría']],
+    ['customer-success', ['Recursos', 'Proyectos']],
+    ['guest', ['Recursos', 'Proyectos']],
+  ] as const)('shows the matrix menu for %s', (role, expectedLinks) => {
+    renderAtPath(role, '/recursos')
+    const navigation = screen.getByRole('navigation', { name: 'Navegación principal' })
+
+    expect(screen.getAllByRole('link').filter((link) => navigation.contains(link))
+      .map((link) => link.textContent?.trim())).toEqual(expectedLinks)
+    expect(screen.queryByRole('link', { name: /Vacaciones|Infosweb/ }))
+      .not.toBeInTheDocument()
+  })
+
   it.each(routeCases)('renders the shared layout at %s', (path, title) => {
     renderAtPath('operations-administrator', path)
 
@@ -98,6 +114,13 @@ describe('App routes', () => {
       .toHaveTextContent('Última actualización de datos: — por —')
     expect(screen.queryByText(/María Pérez|161 recursos|28:41|Vista previa/))
       .not.toBeInTheDocument()
+  })
+
+  it('lets Customer Success open a linkable history route under Recursos', () => {
+    renderAtPath('customer-success', '/recursos/1045/historial')
+
+    expect(screen.getByRole('heading', { name: 'Historial del colaborador' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Recursos' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('redirects the root route to resources', () => {
@@ -114,22 +137,28 @@ describe('App routes', () => {
     expect(screen.getByRole('button', { name: 'Cerrar sesión' }))
       .toBeInTheDocument()
     expect(screen.getByRole('contentinfo', { name: 'Estado de operaciones' }))
-      .toHaveTextContent('La sesión expira en — sin actividad')
+      .toHaveTextContent('Última actualización de datos: — por —')
   })
 
   it.each([
     ['guest', '/tablero'],
-    ['guest', '/vacaciones'],
+    ['guest', '/usuarios'],
+    ['guest', '/avisos'],
     ['customer-success', '/usuarios'],
+    ['customer-success', '/tablero'],
     ['customer-success', '/avisos'],
+    ['operations-administrator', '/vacaciones'],
+    ['operations-administrator', '/infosweb'],
     ['npd-leader', '/tablero'],
     ['npd-leader', '/auditoria'],
     ['npd-leader', '/auditoria/1045'],
+    ['guest', '/recursos/1045/historial'],
   ] as const)('denies direct access for %s at %s', (role, path) => {
     renderAtPath(role, path)
 
     expect(screen.getByRole('heading', { name: 'No tienes acceso a esta pantalla' }))
       .toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ir a Recursos' })).toHaveAttribute('href', '/recursos')
   })
 
   it.each([undefined, null, '', 'unknown-role'])(

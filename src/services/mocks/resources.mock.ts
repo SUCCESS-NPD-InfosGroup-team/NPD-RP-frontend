@@ -1,7 +1,7 @@
 // TEMPORAL SCRUM-84: eliminar al conectar la API real (SCRUM-88)
 import { ApiRequestError } from '../projects.types'
-import type { Catalogs, ResourceRequest, ResourceResponse, ResourceUpdateRequest } from '../resources.types'
-import { addDaysIso } from '../../utils/dates'
+import type { Catalogs, ExtendEndDateRequest, NpdLeadRequest, ResourceRequest, ResourceResponse, ResourceUpdateRequest, TerminateResourceRequest } from '../resources.types'
+import { addDaysIso, todayIso } from '../../utils/dates'
 
 const catalogs: Catalogs = {
   jobTitles: [{ id: 1, name: 'Analista De Pruebas De Calidad De Software' }, { id: 2, name: 'Desarrollador De Software' }],
@@ -66,6 +66,16 @@ export const resourcesMock = {
     takenEmployeeNumbers.set(input.employeeNumber, { id, name: input.name })
     return resource
   },
+  /** An NPD lead is registered as a resource without project, marked (SCRUM-242) */
+  async registerNpdLead(input: NpdLeadRequest): Promise<ResourceResponse> {
+    const resource = await resourcesMock.createResource({
+      ...input, jobTitleId: null, level: null, businessUnitId: null, talentReviewId: null, onProbation: false,
+      termination: null, assignment: null,
+    })
+    Object.assign(resource, { npdLead: true, collaborators: 0, situation: { code: 'LIDER_NPD', label: 'Líder NPD' } })
+    catalogs.npdLeads.push({ id: resource.id, name: resource.name })
+    return resource
+  },
   async updateResource(id: number | string, input: ResourceUpdateRequest): Promise<ResourceResponse> {
     const index = resources.findIndex((item) => String(item.id) === String(id))
     if (index === -1) throw new ApiRequestError({ status: 404, code: 'NOT_FOUND', detail: 'No existe el recurso.' })
@@ -83,6 +93,94 @@ export const resourcesMock = {
       onProbation: input.onProbation,
       status: catalogs.statuses.find((status) => status.code === input.status) ?? current.status,
       version: current.version + 1,
+      updatedAt: new Date().toISOString(),
+      updatedBy: 'mock',
+    }
+    resources[index] = updated
+    return updated
+  },
+  async extendEndDate(id: number | string, input: ExtendEndDateRequest): Promise<ResourceResponse> {
+    const resource = resources.find((item) => String(item.id) === String(id))
+    if (!resource) throw new ApiRequestError({ status: 404, code: 'NOT_FOUND', detail: 'No existe el recurso.' })
+
+    const errors: NonNullable<ConstructorParameters<typeof ApiRequestError>[0]['errors']> = []
+    if (input.version === undefined) {
+      errors.push({ field: 'version', code: 'REQUIRED', message: 'La versión es obligatoria.' })
+    } else if (input.version !== resource.version) {
+      throw new ApiRequestError({
+        status: 409,
+        code: 'CONCURRENT_MODIFICATION',
+        detail: 'Otra persona guardó el registro.',
+        updatedBy: resource.updatedBy,
+      })
+    }
+    if (input.indefinite && input.endDate) {
+      errors.push({ field: 'endDate', code: 'CONFLICTING_VALUES', message: 'Elige una fecha o indefinido, no ambos.' })
+    } else if (!input.indefinite && !input.endDate) {
+      errors.push({ field: 'endDate', code: 'REQUIRED', message: 'Indica una fecha final o marca Indefinido.' })
+    } else if (input.endDate && input.endDate < todayIso()) {
+      errors.push({ field: 'endDate', code: 'DATE_IN_PAST', message: 'La fecha final no puede estar en el pasado.' })
+    }
+    if (errors.length) {
+      throw new ApiRequestError({ status: 400, code: 'VALIDATION_FAILED', detail: 'Revisa la fecha final.', errors })
+    }
+    if (resource.situation.code !== 'PENDIENTE_CONFIRMACION' || !resource.assignment || resource.status.code === 'BAJA') {
+      throw new ApiRequestError({
+        status: 409,
+        code: 'NOT_PENDING_CONFIRMATION',
+        detail: 'El recurso ya no está pendiente de confirmación.',
+      })
+    }
+
+    const today = todayIso()
+    const daysToEndDate = input.endDate
+      ? Math.round((Date.parse(`${input.endDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
+      : null
+    const updated: ResourceResponse = {
+      ...resource,
+      situation: { code: 'ASIGNADO', label: 'Asignado' },
+      assignment: {
+        ...resource.assignment,
+        endDate: input.indefinite ? null : input.endDate ?? null,
+        indefinite: input.indefinite === true,
+        daysToEndDate,
+      },
+      version: resource.version + 1,
+      updatedAt: new Date().toISOString(),
+      updatedBy: 'mock',
+    }
+    resources[resources.indexOf(resource)] = updated
+    return updated
+  },
+  async getTerminationReasons() { return catalogs.terminationReasons },
+  async terminateResource(id: number | string, input: TerminateResourceRequest): Promise<ResourceResponse> {
+    const index = resources.findIndex((item) => String(item.id) === String(id))
+    if (index === -1) throw new ApiRequestError({ status: 404, code: 'NOT_FOUND', detail: 'No existe el recurso.' })
+    const resource = resources[index]
+    if (input.version !== resource.version) {
+      throw new ApiRequestError({
+        status: 409,
+        code: 'CONCURRENT_MODIFICATION',
+        detail: 'Otra persona guardó el registro.',
+        updatedBy: resource.updatedBy,
+      })
+    }
+    const reason = find(catalogs.terminationReasons, input.reasonId)
+    if (!reason) {
+      throw new ApiRequestError({
+        status: 400,
+        code: 'VALIDATION_FAILED',
+        detail: 'Revisa el motivo.',
+        errors: [{ field: 'reasonId', code: 'INVALID', message: 'Motivo de desvinculación no válido.' }],
+      })
+    }
+    const updated: ResourceResponse = {
+      ...resource,
+      status: catalogs.statuses.find((status) => status.code === 'BAJA') ?? resource.status,
+      situation: { code: 'SIN_PROYECTO', label: 'Sin proyecto' },
+      assignment: null,
+      termination: { date: input.date, reason },
+      version: resource.version + 1,
       updatedAt: new Date().toISOString(),
       updatedBy: 'mock',
     }

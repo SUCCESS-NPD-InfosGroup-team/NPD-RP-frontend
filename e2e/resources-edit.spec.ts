@@ -16,7 +16,8 @@ test.describe('Recursos · editar registro', () => {
     await expect(page.getByLabel('Nombre de empleado *')).toHaveValue('Ana Zúñiga')
     await expect(page.getByLabel('N° de empleado *')).toHaveValue('2001')
     await expect(page.getByLabel('Fecha de inicio de contrato *')).toHaveValue('02/06/2025')
-    await expect(page.getByLabel('Proyecto asignado *')).toHaveValue('11')
+    await expect(page.getByText('BANESCO · DEYEL')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Cambiar de proyecto' })).toBeVisible()
     expect(api.callsTo('GET', new RegExp(`^/planner/resources/${ASSIGNED}$`)).length).toBeGreaterThan(0)
   })
 
@@ -67,16 +68,17 @@ test.describe('Recursos · editar registro', () => {
 
     await expect(page.getByText(/viene del import con valores «No especificado»/)).toBeVisible()
     await expect(page.getByLabel('Modalidad laboral *')).toHaveValue('')
-    await expect(page.getByLabel('Cliente *')).toHaveValue('')
-    await expect(page.getByLabel('Cliente *').locator('option', { hasText: 'Cliente importado' })).toHaveCount(0)
+    await expect(page.getByText('Sin proyecto por ahora')).toBeVisible()
 
     await page.getByRole('button', { name: 'Guardar cambios' }).click()
     await expect(page.getByRole('alert')).toContainText('Modalidad laboral')
     expect(api.callsTo('PUT', /^\/planner\/resources\//)).toHaveLength(0)
 
     await page.getByLabel('Modalidad laboral *').selectOption({ label: 'Remoto' })
-    await page.getByLabel('Cliente *').selectOption({ label: 'COPA' })
-    await page.getByLabel('Proyecto asignado *').selectOption({ label: 'Check-in Web' })
+    await page.getByRole('button', { name: 'Elegir proyecto' }).click()
+    const drawer = page.getByRole('dialog')
+    await drawer.getByRole('radio', { name: /Check-in Web/ }).click()
+    await drawer.getByRole('button', { name: 'Continuar' }).click()
     await page.getByRole('button', { name: 'Guardar cambios' }).click()
 
     await expect(page).toHaveURL(/\/recursos$/)

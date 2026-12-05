@@ -2,8 +2,9 @@ import { render, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
-import { EditResourceRoute, NoAccess, RegisterResourceRoute } from './AccessGuard'
+import { EditResourceRoute, NoAccess, RegisterNpdLeadRoute, RegisterResourceRoute } from './AccessGuard'
 
+vi.mock('../recursos/RegisterNpdLeadForm', () => ({ RegisterNpdLeadForm: () => <p>Formulario líder</p> }))
 vi.mock('../recursos/RegisterResourceForm', () => ({
   RegisterResourceForm: ({ resourceId }: { resourceId?: string }) => <p>Formulario {resourceId ?? 'nuevo'}</p>,
 }))
@@ -68,4 +69,16 @@ describe('EditResourceRoute (HU-02)', () => {
       expect(screen.queryByText('Formulario 1045')).not.toBeInTheDocument()
     },
   )
+})
+
+describe('RegisterNpdLeadRoute (SCRUM-242)', () => {
+  it('opens the lead registration for the operations administrator only', () => {
+    renderInRouter(<RegisterNpdLeadRoute roles={['operations-administrator']} />)
+    expect(screen.getByText('Formulario líder')).toBeInTheDocument()
+  })
+
+  it('shows the access-denied screen to other roles', () => {
+    renderInRouter(<RegisterNpdLeadRoute roles={['guest']} />)
+    expect(screen.getByRole('heading', { name: 'No tienes acceso a esta pantalla' })).toBeInTheDocument()
+  })
 })

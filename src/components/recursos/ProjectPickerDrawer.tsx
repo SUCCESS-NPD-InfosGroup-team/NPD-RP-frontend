@@ -24,8 +24,13 @@ interface ProjectPickerDrawerProps {
   /** The choice made before, preselected when coming back with «Cambiar proyecto» */
   initialChoice?: ProjectChoice
   onContinue: (choice: ProjectChoice) => void
+  /** Offers «Registrar Líder NPD» (SCRUM-242, HU-01 CA-16): only when registering, not when editing */
+  onRegisterNpdLead?: () => void
   onClose: () => void
 }
+
+/** What step 1 can choose: a project, «Sin proyecto por ahora» or «Registrar Líder NPD» */
+type PickerChoice = ProjectChoice | { kind: 'npd-lead' }
 
 type LoadState = 'loading' | 'ready' | 'error'
 
@@ -39,12 +44,12 @@ export function ProjectPickerDrawer({ open, ...props }: Readonly<ProjectPickerDr
   return open ? <ProjectPickerPanel {...props} /> : null
 }
 
-function ProjectPickerPanel({ canCreateProjects, initialChoice, onContinue, onClose }: Readonly<Omit<ProjectPickerDrawerProps, 'open'>>) {
+function ProjectPickerPanel({ canCreateProjects, initialChoice, onContinue, onRegisterNpdLead, onClose }: Readonly<Omit<ProjectPickerDrawerProps, 'open'>>) {
   const [projects, setProjects] = useState<ProjectOption[]>([])
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [clients, setClients] = useState<Client[]>([])
   const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState<ProjectChoice | undefined>(initialChoice)
+  const [selected, setSelected] = useState<PickerChoice | undefined>(initialChoice)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   const closeRef = useRef<HTMLButtonElement>(null)
 
@@ -93,7 +98,11 @@ function ProjectPickerPanel({ canCreateProjects, initialChoice, onContinue, onCl
   }
 
   const groups = groupProjectsByClient(projects, search)
-  const continueChoice = () => { if (selected) onContinue(selected) }
+  const continueChoice = () => {
+    if (selected?.kind === 'npd-lead') onRegisterNpdLead?.()
+    else if (selected) onContinue(selected)
+  }
+  const projectSelected = selected?.kind === 'npd-lead' ? undefined : selected
 
   return (
     <div className="project-picker__layer">
@@ -113,6 +122,7 @@ function ProjectPickerPanel({ canCreateProjects, initialChoice, onContinue, onCl
           <p className="project-picker__intro">
             Elige el proyecto al que entra el colaborador. Si todavía no tiene uno, regístralo sin proyecto y asígnalo
             después desde <strong>Proyectos</strong>.
+            {onRegisterNpdLead && <> Para dar de alta a un líder, elige <strong>Registrar Líder NPD</strong>.</>}
           </p>
 
           <fieldset className="project-picker__options">
@@ -130,6 +140,25 @@ function ProjectPickerPanel({ canCreateProjects, initialChoice, onContinue, onCl
               </span>
               <Chip tone="warn">Sin proyecto</Chip>
             </label>
+
+            {onRegisterNpdLead && (
+              <label className={`project-picker__option${selected?.kind === 'npd-lead' ? ' is-selected' : ''}`}>
+                <input
+                  type="radio"
+                  name="register-project"
+                  checked={selected?.kind === 'npd-lead'}
+                  onChange={() => setSelected({ kind: 'npd-lead' })}
+                />
+                <span className="project-picker__option-text">
+                  <strong>Registrar Líder NPD</strong>
+                  <small>
+                    Solo sus datos de empleado, sin proyecto. No recibe usuario ni correo; se podrá elegir como Líder NPD
+                    al guardar
+                  </small>
+                </span>
+                <Chip tone="info">Líder NPD</Chip>
+              </label>
+            )}
 
             <div className="project-picker__tools">
               <label className="project-picker__search">
@@ -151,7 +180,7 @@ function ProjectPickerPanel({ canCreateProjects, initialChoice, onContinue, onCl
               loadState={loadState}
               groups={groups}
               searching={search.trim() !== ''}
-              selected={selected}
+              selected={projectSelected}
               onSelect={(project) => setSelected({ kind: 'project', project })}
               onRetry={() => void loadProjects()}
             />
@@ -177,8 +206,9 @@ function ProjectPickerPanel({ canCreateProjects, initialChoice, onContinue, onCl
   )
 }
 
-function selectionLabel(selected: ProjectChoice | undefined): string {
+function selectionLabel(selected: PickerChoice | undefined): string {
   if (!selected) return 'Elige un proyecto o «Sin proyecto por ahora».'
+  if (selected.kind === 'npd-lead') return 'Registrar Líder NPD'
   return selected.kind === 'none' ? 'Sin proyecto por ahora' : projectTitle(selected.project)
 }
 

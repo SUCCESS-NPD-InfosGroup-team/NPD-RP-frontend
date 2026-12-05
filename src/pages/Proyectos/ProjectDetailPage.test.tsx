@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { projectDetailApi } from '../../services/projectDetail.api'
+import { BulkAssignmentApiError, bulkAssignmentApi } from '../../services/bulkAssignment.api'
 import { ApiRequestError } from '../../services/projects.types'
 import { ProjectDetailPage } from './ProjectDetailPage'
 
@@ -12,6 +13,17 @@ vi.mock('../../services/projectDetail.api', () => ({
     updateProject: vi.fn(),
     deactivateProject: vi.fn(),
     reactivateProject: vi.fn(),
+  },
+}))
+vi.mock('../../services/bulkAssignment.api', () => ({
+  bulkAssignmentApi: { removeMembers: vi.fn() },
+  BulkAssignmentApiError: class extends Error {
+    readonly status: number
+
+    constructor(status: number) {
+      super('Removal failed')
+      this.status = status
+    }
   },
 }))
 const authMocks = vi.hoisted(() => ({ roles: ['guest'] as string[] }))
@@ -27,6 +39,7 @@ const exportMocks = vi.hoisted(() => ({
 vi.mock('../../utils/spreadsheetExport', () => exportMocks)
 
 const mockedProjectDetailApi = vi.mocked(projectDetailApi)
+const mockedBulkAssignmentApi = vi.mocked(bulkAssignmentApi)
 const project = {
   id: 8,
   name: 'Caja de Ahorros',
@@ -92,15 +105,22 @@ describe('ProjectDetailPage', () => {
     mockedProjectDetailApi.getProject.mockReset()
     mockedProjectDetailApi.getMembers.mockReset()
     mockedProjectDetailApi.reactivateProject.mockReset()
+    mockedBulkAssignmentApi.removeMembers.mockReset()
     authMocks.roles = ['guest']
     mockedProjectDetailApi.getProject.mockResolvedValue(project)
     mockedProjectDetailApi.getMembers.mockResolvedValue({ items: [member], total: 1 })
+    mockedBulkAssignmentApi.removeMembers.mockResolvedValue({
+      project: { id: project.id, name: project.name },
+      removed: 1,
+      members: [{ id: member.id, name: member.name, version: member.version + 1 }],
+    })
     exportMocks.downloadExcel.mockReset()
     exportMocks.downloadExcel.mockResolvedValue(undefined)
     exportMocks.spreadsheetFileName.mockClear()
   })
 
   it('renders the project summary and ordered member columns from the contract', async () => {
+    authMocks.roles = ['operations-administrator']
     renderProjectDetail()
 
     expect(await screen.findByRole('heading', { name: 'Caja de Ahorros' })).toBeInTheDocument()
@@ -227,6 +247,7 @@ describe('ProjectDetailPage', () => {
   })
 
   it('toggles row selection and keeps the batch action disabled', async () => {
+    authMocks.roles = ['operations-administrator']
     mockedProjectDetailApi.getProject.mockResolvedValue({ ...project, teamSize: 2 })
     mockedProjectDetailApi.getMembers.mockResolvedValue({ items: [member, assignedMember], total: 2 })
 
@@ -435,4 +456,86 @@ describe('ProjectDetailPage', () => {
     await waitFor(() => expect(mockedProjectDetailApi.getProject).toHaveBeenCalledTimes(2))
     expect(await screen.findByRole('heading', { name: 'Caja de Ahorros' })).toBeInTheDocument()
   })
+
+  it('navigates to /recursos/:id/editar with project context when clicking Editar on a member (CA-09)', async () => {
+    authMocks.roles = ['operations-administrator']
+    render(
+      <MemoryRouter initialEntries={['/proyectos/8']}>
+        <Routes>
+          <Route path="/proyectos/:projectId" element={<ProjectDetailPage />} />
+          <Route path="/recursos/:resourceId/editar" element={<h1>Editar miembro</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const row = await screen.findByRole('row', { name: /José Samudio/ })
+    fireEvent.click(within(row).getByRole('button', { name: 'Editar' }))
+
+    expect(await screen.findByRole('heading', { name: 'Editar miembro' })).toBeInTheDocument()
+  })
+
+  it.each(['customer-success', 'guest'])('hides member edit actions for %s', async (role) => {
+    authMocks.roles = [role]
+    renderProjectDetail()
+
+    const row = await screen.findByRole('row', { name: /José Samudio/ })
+    expect(within(row).queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
+  })
+
+  it('removes a selected team member only after confirmation and refreshes the project', async () => {
+    authMocks.roles = ['operations-administrator']
+    renderProjectDetail()
+
+    const row = await screen.findByRole('row', { name: /José Samudio/ })
+    expect(within(row).queryByRole('button', { name: 'Quitar del proyecto' })).not.toBeInTheDocument()
+    fireEvent.click(within(row).getByRole('checkbox', { name: 'Seleccionar a José Samudio' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar 1 colaborador' }))
+
+    const dialog = screen.getByRole('dialog', { name: '¿Quitar a José Samudio del proyecto?' })
+    expect(within(dialog).getByText(/Su líder, rol y fecha final se borran/)).toBeInTheDocument()
+    expect(within(dialog).getByText('José Samudio · Caja de Ahorros')).toBeInTheDocument()
+    expect(within(dialog).getByText('El cambio queda en la auditoría con el valor anterior.')).toBeInTheDocument()
+    expect(mockedBulkAssignmentApi.removeMembers).not.toHaveBeenCalled()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Quitar del proyecto' }))
+
+    await waitFor(() => expect(mockedBulkAssignmentApi.removeMembers).toHaveBeenCalledWith(8, {
+      members: [{ employeeId: member.id, version: member.version }],
+    }))
+    await waitFor(() => expect(mockedProjectDetailApi.getMembers).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('dialog', { name: '¿Quitar a José Samudio del proyecto?' })).not.toBeInTheDocument()
+  })
+
+  it('hides removal controls and row selection from non-Operations roles', async () => {
+    authMocks.roles = ['guest']
+    renderProjectDetail()
+
+    await screen.findByRole('row', { name: /José Samudio/ })
+    expect(screen.queryByRole('button', { name: 'Quitar del proyecto' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /Seleccionar/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Quitar \d+ colaborador/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps a concurrent-removal error visible and reloads the team after closing', async () => {
+    authMocks.roles = ['operations-administrator']
+    mockedBulkAssignmentApi.removeMembers.mockRejectedValueOnce(new BulkAssignmentApiError(409))
+    renderProjectDetail()
+
+    const row = await screen.findByRole('row', { name: /José Samudio/ })
+    fireEvent.click(within(row).getByRole('checkbox', { name: 'Seleccionar a José Samudio' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar 1 colaborador' }))
+
+    const dialog = screen.getByRole('dialog', { name: '¿Quitar a José Samudio del proyecto?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Quitar del proyecto' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'El equipo cambió desde que abriste la confirmación.',
+    )
+    expect(dialog).toBeInTheDocument()
+    expect(mockedProjectDetailApi.getMembers).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(mockedProjectDetailApi.getMembers).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('dialog', { name: '¿Quitar a José Samudio del proyecto?' })).not.toBeInTheDocument()
+  })
 })
+

@@ -1,8 +1,8 @@
 import { test, expect } from './support/test'
 import type { E2ERole } from './support/fakeKeycloak'
 
-/** Matriz de permisos: Recursos es de solo lectura para todo rol que no sea Operations administrator */
-const READ_ONLY: E2ERole[] = ['npd-leader', 'customer-success', 'guest']
+/** MVP: Recursos es de solo lectura para Sales / Customer Success y Guest. */
+const READ_ONLY: E2ERole[] = ['customer-success', 'guest']
 
 test.describe('Recursos · permisos por rol', () => {
   test('E2E-ROL-01 el Operations administrator ve registrar, selección masiva y editar', async ({ page, open }) => {

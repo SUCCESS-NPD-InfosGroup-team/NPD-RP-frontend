@@ -1,9 +1,11 @@
 import type { Recurso, RecursoApi } from '../../types'
 import { statusText } from './resourceExport'
 
-/** Grupo de la fila: el cliente, «No especificado» si el proyecto está inactivo o «Sin proyecto» */
+/** Grupo de la fila: el cliente, «No especificado» si el proyecto está inactivo, «Líderes NPD» o «Sin proyecto» */
 function groupLabel(item: RecursoApi): string {
   if (item.projectActive === false) return 'No especificado'
+  // SCRUM-242 (CA-17): un líder NPD sin proyecto no es un colaborador «Sin proyecto»
+  if (item.npdLead && !item.client) return 'Líderes NPD'
   return item.client?.name ?? 'Sin proyecto'
 }
 
