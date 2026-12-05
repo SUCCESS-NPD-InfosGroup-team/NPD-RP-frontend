@@ -7,7 +7,7 @@
     "dev": "vite",
     "lint": "eslint .",
     "test": "vitest run --coverage",
-    "test:coverage": "vitest run --coverage --exclude 'src/pages/Tablero/**' --exclude 'src/pages/Avisos/**' --exclude 'src/pages/Usuarios/**' --exclude 'src/pages/Vacaciones/**' --exclude 'src/context/**'",
+    "test:coverage": "vitest run --coverage --exclude 'src/pages/Tablero/**' --exclude 'src/pages/Avisos/**' --exclude 'src/pages/Usuarios/**' --exclude 'src/pages/Vacaciones/**' --exclude 'src/context/**' --exclude 'src/App.test.tsx'",
     "build": "vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test",
