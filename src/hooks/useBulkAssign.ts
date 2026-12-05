@@ -281,6 +281,17 @@ export function useBulkAssign({
     resetAssignment()
   }, [resetAssignment, updateSelection])
 
+  const removeSelectedPeople = useCallback((employeeIds: number[]) => {
+    const removedIds = new Set(employeeIds)
+    updateSelection((current) => {
+      const next = new Map(current)
+      removedIds.forEach((employeeId) => next.delete(employeeId))
+      return next
+    })
+    setSelectionError(undefined)
+    resetAssignment()
+  }, [resetAssignment, updateSelection])
+
   const chooseProject = useCallback((target: BulkAssignProject) => {
     setProject(target)
     setRows(rowsFor([...selectionRef.current.values()]))
@@ -513,6 +524,7 @@ export function useBulkAssign({
     togglePerson,
     toggleGroup,
     clearSelection,
+    removeSelectedPeople,
     chooseProject,
     backToProjectStep,
     setDefaults,

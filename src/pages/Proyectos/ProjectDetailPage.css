@@ -469,6 +469,13 @@
   font-size: 12px;
 }
 
+.project-detail__team-help-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
 .project-detail__bulk-action {
   height: 28px;
   padding: 0 10px;
@@ -482,6 +489,20 @@
 
 .project-detail__bulk-action:disabled {
   cursor: not-allowed;
+}
+
+.project-detail__bulk-action--danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: var(--state-danger-border-tint);
+  color: var(--state-danger);
+  cursor: pointer;
+}
+
+.project-detail__bulk-action--danger svg {
+  width: 14px;
+  height: 14px;
 }
 
 .project-detail__team {
@@ -609,6 +630,11 @@
   color: var(--brand-navy);
   font: inherit;
   font-size: 13px;
+}
+
+.project-detail__bulk-action--danger:focus-visible {
+  outline: var(--focus-width) solid var(--brand-orange-deep);
+  outline-offset: var(--focus-offset);
 }
 
 .project-detail__edit svg {
