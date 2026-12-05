@@ -395,10 +395,6 @@
   text-overflow: ellipsis;
 }
 
-.bulk-assignment-data__field input[type='date']::-webkit-calendar-picker-indicator {
-  display: none;
-}
-
 .bulk-assignment-data__field select:focus-visible,
 .bulk-assignment-data__field input:focus-visible {
   outline: var(--focus-width) solid var(--brand-navy);

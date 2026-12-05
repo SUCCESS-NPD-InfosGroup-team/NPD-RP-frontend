@@ -142,23 +142,52 @@ describe('BulkAssignmentDataStep', () => {
     fireEvent.change(screen.getByLabelText('Líder NPD'), { target: { value: '755' } })
     fireEvent.change(screen.getByLabelText('Rol en cliente'), { target: { value: '12' } })
     fireEvent.change(screen.getByLabelText('Equipo / laptop'), { target: { value: '22' } })
-    fireEvent.change(screen.getByLabelText('Fecha final'), { target: { value: '2027-10-31' } })
+    const commonEndDate = screen.getByLabelText('Fecha final')
+    expect(commonEndDate).toHaveAttribute('type', 'text')
+    expect(commonEndDate).toHaveAttribute('placeholder', 'dd/mm/aaaa')
+    commonEndDate.focus()
+    fireEvent.change(commonEndDate, { target: { value: '31/10/2027' } })
+    expect(commonEndDate).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar a todos' }))
 
     expect(screen.getByLabelText('Líder NPD para Ana Torres')).toHaveValue('755')
     expect(screen.getByLabelText('Rol en cliente para Ana Torres')).toHaveValue('12')
     expect(screen.getByLabelText('Equipo / laptop para Ana Torres')).toHaveValue('22')
-    expect(screen.getByLabelText('Fecha fin para Ana Torres')).toHaveValue('2027-10-31')
+    expect(screen.getByLabelText('Fecha fin para Ana Torres')).toHaveValue('31/10/2027')
 
     fireEvent.change(screen.getByLabelText('Líder NPD para Ana Torres'), { target: { value: '756' } })
     expect(screen.getByLabelText('Líder NPD para Ana Torres')).toHaveValue('756')
+  })
+
+  it('keeps focus while typing a four-digit year and submits the normalized date', async () => {
+    render(<Harness />)
+    await waitFor(() => expect(screen.getAllByRole('option', { name: 'María Pérez' })).toHaveLength(2))
+
+    const futureYear = String(new Date().getFullYear() + 1)
+    const dateText = `05/12/${futureYear}`
+    const endDate = screen.getByLabelText('Fecha final')
+    endDate.focus()
+    fireEvent.change(endDate, { target: { value: dateText.slice(0, -1) } })
+    expect(endDate).toHaveValue(dateText.slice(0, -1))
+    expect(endDate).toHaveFocus()
+
+    fireEvent.change(endDate, { target: { value: dateText } })
+    expect(endDate).toHaveValue(dateText)
+    expect(endDate).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar a todos' }))
+    expect(screen.getByLabelText('Fecha fin para Ana Torres')).toHaveValue(dateText)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await waitFor(() => expect(assignMembers).toHaveBeenCalledWith(51, expect.objectContaining({
+      members: [expect.objectContaining({ employeeId: 890, endDate: `${futureYear}-12-05` })],
+    })))
   })
 
   it('keeps date and indefinite mutually exclusive for common and individual values', async () => {
     render(<Harness />)
     await waitFor(() => expect(screen.getAllByRole('option', { name: 'María Pérez' })).toHaveLength(2))
 
-    fireEvent.change(screen.getByLabelText('Fecha final'), { target: { value: '2027-10-31' } })
+    fireEvent.change(screen.getByLabelText('Fecha final'), { target: { value: '31/10/2027' } })
     const commonIndefinite = screen.getByRole('checkbox', { name: 'Indefinido' })
     const rowIndefinite = screen.getByRole('checkbox', { name: 'Indefinido para Ana Torres' })
     fireEvent.click(commonIndefinite)

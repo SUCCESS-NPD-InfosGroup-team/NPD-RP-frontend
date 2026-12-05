@@ -6,17 +6,20 @@ import type { ResourceResponse } from '../../services/resources.types'
 import { ProjectPickerDrawer } from '../../components/recursos/ProjectPickerDrawer'
 import {
   NO_PROJECT,
+  NPD_LEAD_REGISTER_PATH,
   parseProjectParam,
   projectTitle,
   REGISTER_STEPS,
   registerNavigationState,
   registerResourcePath,
   type ProjectChoice,
+  type NpdLeadUnmarkedState,
   type ProjectParam,
   type RegisterNavigationState,
 } from '../../components/recursos/registerProject'
 import { Button } from '../../components/ui/Button'
 import { Stepper } from '../../components/ui/Stepper'
+import { Chip } from '../../components/ui/Chip'
 import { AlertIcon, ChevRightIcon } from '../../components/icons'
 import { getProjectsApi } from '../../services/projects'
 import type { ProjectOption } from '../../services/projects.types'
@@ -126,6 +129,7 @@ export function RegistrarRecursoPage() {
         canCreateProjects
         initialChoice={currentChoice}
         onContinue={choose}
+        onRegisterNpdLead={() => navigate(NPD_LEAD_REGISTER_PATH, { replace: true })}
         // Without a project there is no step 2 to go back to
         onClose={state.status === 'missing' ? backToRoster : () => setPickerOpen(false)}
       />
@@ -156,6 +160,20 @@ export const EditarRecursoPage = () => {
   const returnPath = fromProject ? `/proyectos/${fromProject.id}` : '/recursos'
   const goBack = () => navigate(returnPath)
 
+  /**
+   * HU-02 CA-12 (SCRUM-242): after unmarking a lead who still led collaborators, Recursos says so and
+   * offers «Ver sus colaboradores».
+   */
+  function afterSave(saved: ResourceResponse): void {
+    const collaborators = loadedResource?.collaborators ?? 0
+    if (loadedResource?.npdLead && saved.npdLead === false && collaborators > 0) {
+      const state: NpdLeadUnmarkedState = { npdLeadUnmarked: { id: saved.id, name: saved.name, collaborators } }
+      navigate('/recursos', { state })
+      return
+    }
+    goBack()
+  }
+
   return (
     <div className="resource-form" style={{ padding: '20px' }}>
       <nav className="resource-form__breadcrumb" aria-label="Ruta">
@@ -175,7 +193,10 @@ export const EditarRecursoPage = () => {
           </>
         )}
       </nav>
-      <h1 className="page-heading">Editar Recurso</h1>
+      <h1 className="page-heading">
+        Editar Recurso{' '}
+        {loadedResource?.npdLead && <Chip tone="info">{`Líder NPD · lidera a ${loadedResource.collaborators ?? 0}`}</Chip>}
+      </h1>
       <p className="resource-form__intro">
         Cada cambio queda en la auditoría con tu usuario, la fecha y los valores anteriores.
       </p>
@@ -183,7 +204,7 @@ export const EditarRecursoPage = () => {
         canCreateProjects
         resourceId={resourceId}
         onRecordLoaded={setLoadedResource}
-        onSaved={goBack}
+        onSaved={afterSave}
         onCancel={goBack}
       />
     </div>

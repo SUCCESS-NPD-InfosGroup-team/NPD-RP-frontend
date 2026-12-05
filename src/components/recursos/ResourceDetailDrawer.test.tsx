@@ -1,4 +1,5 @@
 import { fireEvent, render as testingRender, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import type { Recurso } from '../../types'
@@ -6,9 +7,11 @@ import { ResourceDetailDrawer } from './ResourceDetailDrawer'
 
 const mockedUseAuth = vi.hoisted(() => vi.fn())
 const mockedUseResourceDetail = vi.hoisted(() => vi.fn())
+const mockedGetResourcesApi = vi.hoisted(() => vi.fn())
 
 vi.mock('../../context/AuthContext', () => ({ useAuth: mockedUseAuth }))
 vi.mock('../../hooks/useResourceDetail', () => ({ useResourceDetail: mockedUseResourceDetail }))
+vi.mock('../../services/resources', () => ({ getResourcesApi: mockedGetResourcesApi }))
 
 function render(ui: Parameters<typeof testingRender>[0]) {
   return testingRender(ui, { wrapper: MemoryRouter })
@@ -17,6 +20,12 @@ function render(ui: Parameters<typeof testingRender>[0]) {
 function CurrentPath() {
   const location = useLocation()
   return <output data-testid="current-path">{location.pathname}</output>
+}
+
+function CurrentResourceState() {
+  const location = useLocation()
+  const selectedResource = (location.state as { resource?: Recurso } | null)?.resource
+  return <output data-testid="history-resource-id">{selectedResource?.id}</output>
 }
 
 const resource: Recurso = {
@@ -125,6 +134,30 @@ describe('ResourceDetailDrawer', () => {
     expect(screen.getByTestId('current-path')).toHaveTextContent('/auditoria/7')
   })
 
+  it('shows and opens collaborator history for Customer Success', () => {
+    mockedUseAuth.mockReturnValue({ roles: ['customer-success'] })
+    testingRender(
+      <MemoryRouter initialEntries={['/recursos']}>
+        <ResourceDetailDrawer resource={resource} onClose={vi.fn()} onEdit={vi.fn()} />
+        <CurrentPath />
+        <CurrentResourceState />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Historial' }))
+
+    expect(screen.getByTestId('current-path')).toHaveTextContent('/recursos/7/historial')
+    expect(screen.getByTestId('history-resource-id')).toHaveTextContent('7')
+    expect(screen.queryByRole('button', { name: 'Editar registro' })).not.toBeInTheDocument()
+  })
+
+  it('does not show collaborator history to Guest', () => {
+    mockedUseAuth.mockReturnValue({ roles: ['guest'] })
+    render(<ResourceDetailDrawer resource={resource} onClose={vi.fn()} onEdit={vi.fn()} />)
+
+    expect(screen.queryByRole('button', { name: 'Historial' })).not.toBeInTheDocument()
+  })
+
   it('renders the backend status label while the detail request is loading', () => {
     mockedUseResourceDetail.mockReturnValue({ loading: true, error: undefined, refetch: vi.fn() })
     const selectedResource = { ...resource }
@@ -144,6 +177,7 @@ describe('ResourceDetailDrawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(refetch).toHaveBeenCalledOnce()
     expect(screen.queryByRole('button', { name: 'Editar registro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Historial' })).not.toBeInTheDocument()
   })
 
   it('renders the current Figma section order and definition rows', () => {
@@ -208,6 +242,81 @@ describe('ResourceDetailDrawer', () => {
     expect(screen.getByRole('note').querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.queryByRole('button', { name: /Extender fecha final|Cambiar de proyecto|Quitar del proyecto/ }))
       .not.toBeInTheDocument()
+  })
+
+  it('shows end-date extension only to Operations administrators for pending assignments', () => {
+    const pending = {
+      ...detail,
+      situation: { code: 'PENDIENTE_CONFIRMACION' as const, label: 'Pendiente de confirmación' },
+      assignment: { ...detail.assignment, daysToEndDate: -7 },
+    }
+    mockedUseResourceDetail.mockReturnValue({
+      resource: pending,
+      loading: false,
+      error: undefined,
+      refetch: vi.fn(),
+      replaceResource: vi.fn(),
+    })
+
+    mockedUseAuth.mockReturnValue({ roles: ['operations-administrator'] })
+    const { rerender } = render(<ResourceDetailDrawer resource={resource} onClose={vi.fn()} onEdit={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Extender fecha final' })).toBeInTheDocument()
+
+    for (const role of ['customer-success', 'guest']) {
+      mockedUseAuth.mockReturnValue({ roles: [role] })
+      rerender(<ResourceDetailDrawer resource={resource} onClose={vi.fn()} onEdit={vi.fn()} />)
+      expect(screen.queryByRole('button', { name: 'Extender fecha final' })).not.toBeInTheDocument()
+    }
+
+    mockedUseAuth.mockReturnValue({ roles: ['operations-administrator'] })
+    for (const situation of ['ASIGNADO', 'SIN_PROYECTO'] as const) {
+      mockedUseResourceDetail.mockReturnValue({
+        resource: { ...pending, situation: { code: situation, label: situation }, assignment: situation === 'SIN_PROYECTO' ? null : pending.assignment },
+        loading: false,
+        error: undefined,
+        refetch: vi.fn(),
+        replaceResource: vi.fn(),
+      })
+      rerender(<ResourceDetailDrawer resource={resource} onClose={vi.fn()} onEdit={vi.fn()} />)
+      expect(screen.queryByRole('button', { name: 'Extender fecha final' })).not.toBeInTheDocument()
+    }
+  })
+
+  it('updates the detail and refreshes the roster after a successful extension', async () => {
+    const updated = {
+      ...detail,
+      version: 2,
+      situation: { code: 'ASIGNADO' as const, label: 'Asignado' },
+      assignment: { ...detail.assignment, endDate: '2027-03-31', daysToEndDate: 100 },
+    }
+    mockedUseAuth.mockReturnValue({ roles: ['operations-administrator'] })
+    mockedUseResourceDetail.mockImplementation(() => {
+      const [current, replaceResource] = useState({
+        ...detail,
+        situation: { code: 'PENDIENTE_CONFIRMACION' as const, label: 'Pendiente de confirmación' },
+        assignment: { ...detail.assignment, daysToEndDate: -7 },
+      })
+      return { resource: current, replaceResource, loading: false, error: undefined, refetch: vi.fn() }
+    })
+    mockedGetResourcesApi.mockResolvedValue({ extendEndDate: vi.fn().mockResolvedValue(updated) })
+    const onEndDateExtended = vi.fn()
+    render(
+      <ResourceDetailDrawer
+        resource={resource}
+        onClose={vi.fn()}
+        onEdit={vi.fn()}
+        onEndDateExtended={onEndDateExtended}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Extender fecha final' }))
+    fireEvent.change(screen.getByLabelText('Fecha final *'), { target: { value: '2027-03-31' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+
+    expect(await screen.findByText('En 100 días')).toBeInTheDocument()
+    expect(screen.getByText('31 mar 2027', { exact: false })).toBeInTheDocument()
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
+    expect(onEndDateExtended).toHaveBeenCalledWith(updated)
   })
 
   it('renders the no-project state', () => {

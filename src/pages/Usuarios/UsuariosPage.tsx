@@ -6,7 +6,10 @@ import { Chip, type ChipTone } from '../../components/ui/Chip'
 import { Paginador } from '../../components/ui/Paginador'
 import { roleName, UsersApiError, usersApi } from '../../services/users'
 import { setUnauthorizedRedirectSuppressed } from '../../services/api'
+import { canView } from '../../config/permissionMatrix'
+import { NoAccess } from '../../components/layout/AccessGuard'
 import { EditUserModal } from './EditUserModal'
+import { MatrizPermisos } from '../../components/usuarios/MatrizPermisos'
 import type {
   CreateUserField,
   Page,
@@ -54,23 +57,42 @@ export function formatCreatedAt(value: string): string {
   return Number.isNaN(date.getTime()) ? '—' : createdDateFormat.format(date)
 }
 
-function NoAccess() {
-  return (
-    <section className="screen no-access" role="alert">
-      <h1>No tienes acceso a esta pantalla</h1>
-      <p>Tu perfil no tiene permiso para consultar esta sección.</p>
-    </section>
-  )
-}
-
 /** Solo Operations administrator: el resto ni siquiera llama al backend (que también los rechaza con 403). */
 export function UsuariosPage() {
   const { roles } = useAuth()
-  if (!roles.includes('operations-administrator')) return <NoAccess />
-  return <UsersAdministration />
+  const [activeTab, setActiveTab] = useState<'users' | 'matrix'>('users')
+  const [userCount, setUserCount] = useState<number>()
+
+  if (!canView(roles, 'users')) return <NoAccess />
+
+  if (activeTab === 'matrix') {
+    return (
+      <section className="screen users-page">
+        <header className="users-page__header">
+          <div>
+            <h1 className="page-heading" aria-label="Usuarios">Usuarios y roles</h1>
+            <p className="users-page__subtitle">Cuentas de la plataforma, su rol y su acceso. Una persona tiene un solo rol.</p>
+          </div>
+        </header>
+        <UsersTabs activeTab="matrix" userCount={userCount} onSelect={setActiveTab} />
+        <MatrizPermisos />
+      </section>
+    )
+  }
+
+  return (
+    <UsersAdministration
+      onShowMatrix={(count) => {
+        setUserCount(count)
+        setActiveTab('matrix')
+      }}
+    />
+  )
 }
 
-function UsersAdministration() {
+function UsersAdministration({
+  onShowMatrix,
+}: Readonly<{ onShowMatrix: (userCount: number) => void }>) {
   const { user: currentUser, logout, logoutInProgress } = useAuth()
   const [page, setPage] = useState(0)
   const [reloadKey, setReloadKey] = useState(0)
@@ -204,7 +226,7 @@ function UsersAdministration() {
       <header className="users-page__header">
         <div>
           <h1 className="page-heading" aria-label="Usuarios">Usuarios y roles</h1>
-          <p className="users-page__subtitle">Cuentas de la plataforma, su rol y su acceso.</p>
+          <p className="users-page__subtitle">Cuentas de la plataforma, su rol y su acceso. Una persona tiene un solo rol.</p>
         </div>
         <Button ref={createUserButtonRef} icon={<PlusIcon />} onClick={() => { setNotice(''); setDrawerOpen(true) }}>Crear usuario</Button>
       </header>
@@ -225,10 +247,13 @@ function UsersAdministration() {
           </span>
         </output>
       )}
-      <div className="users-page__tabs" role="tablist" aria-label="Secciones de usuarios">
-        <button className="users-page__tab users-page__tab--active" type="button" role="tab" aria-selected="true">Usuarios {total}</button>
-        <button className="users-page__tab" type="button" role="tab" aria-selected="false" disabled>Matriz de permisos</button>
-      </div>
+      <UsersTabs
+        activeTab="users"
+        userCount={total}
+        onSelect={(tab) => {
+          if (tab === 'matrix') onShowMatrix(total)
+        }}
+      />
       {sessionEndedNotice && (
         <div className="users-session-overlay">
           <section
@@ -337,6 +362,39 @@ function UsersAdministration() {
         />
       )}
     </section>
+  )
+}
+
+function UsersTabs({
+  activeTab,
+  userCount,
+  onSelect,
+}: Readonly<{
+  activeTab: 'users' | 'matrix'
+  userCount?: number
+  onSelect: (tab: 'users' | 'matrix') => void
+}>) {
+  return (
+    <div className="users-page__tabs" role="tablist" aria-label="Secciones de usuarios">
+      <button
+        className={`users-page__tab${activeTab === 'users' ? ' users-page__tab--active' : ''}`}
+        type="button"
+        role="tab"
+        aria-selected={activeTab === 'users'}
+        onClick={() => onSelect('users')}
+      >
+        Usuarios{userCount === undefined ? '' : ` ${userCount}`}
+      </button>
+      <button
+        className={`users-page__tab${activeTab === 'matrix' ? ' users-page__tab--active' : ''}`}
+        type="button"
+        role="tab"
+        aria-selected={activeTab === 'matrix'}
+        onClick={() => onSelect('matrix')}
+      >
+        Matriz de permisos
+      </button>
+    </div>
   )
 }
 

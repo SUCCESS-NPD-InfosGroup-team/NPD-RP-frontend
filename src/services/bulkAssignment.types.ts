@@ -63,6 +63,23 @@ export interface BulkAssignmentResponse {
   }>
 }
 
+export interface RemoveMembersRequest {
+  members: Array<{
+    employeeId: number
+    version: number
+  }>
+}
+
+export interface RemoveMembersResponse {
+  project: { id: number; name: string }
+  removed: number
+  members: Array<{
+    id: number
+    name: string
+    version: number
+  }>
+}
+
 export interface BulkAssignmentValidationError {
   field: string
   code: string

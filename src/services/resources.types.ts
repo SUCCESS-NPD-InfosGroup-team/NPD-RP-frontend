@@ -4,7 +4,8 @@ export interface CatalogItem {
 }
 
 export type ResourceStatusCode = 'ACTIVO' | 'LICENCIA' | 'BAJA'
-export type ResourceSituationCode = 'ASIGNADO' | 'PENDIENTE_CONFIRMACION' | 'SIN_PROYECTO'
+/** LIDER_NPD: an NPD lead without a project, who is not a collaborator «Sin proyecto» (SCRUM-242) */
+export type ResourceSituationCode = 'ASIGNADO' | 'PENDIENTE_CONFIRMACION' | 'SIN_PROYECTO' | 'LIDER_NPD'
 
 export interface StatusOption<T extends string = string> {
   code: T
@@ -58,7 +59,28 @@ export interface ResourceRequest {
 
 /** PUT /planner/resources/{id}: the whole record plus the `version` that was read */
 export interface ResourceUpdateRequest extends ResourceRequest {
+  /** Marks or unmarks the person as NPD lead (SCRUM-242); null or absent keeps it */
+  npdLead?: boolean | null
   version: number
+}
+
+/** POST /planner/resources/{id}/end-date-extension */
+export interface ExtendEndDateRequest {
+  version: number
+  endDate?: string
+  indefinite?: boolean
+}
+
+/** POST /planner/resources/npd-leads (SCRUM-242): only the employee record, marked as NPD lead */
+export interface NpdLeadRequest {
+  employeeNumber: string
+  name: string
+  email: string | null
+  positionId: number
+  workModeId: number
+  genderId: number
+  hireDate: string
+  status: Exclude<ResourceStatusCode, 'BAJA'>
 }
 
 export interface ResourceResponse {
@@ -78,6 +100,10 @@ export interface ResourceResponse {
   probationEndDate: string | null
   status: StatusOption<ResourceStatusCode>
   situation: StatusOption<ResourceSituationCode>
+  /** Marked as NPD lead: can be chosen in the «Líder NPD» selector (SCRUM-242) */
+  npdLead?: boolean
+  /** Collaborators not on Baja who have this person as NPD lead */
+  collaborators?: number
   assignment: {
     client: CatalogItem
     project: CatalogItem & { contractEndDate: string | null }
@@ -90,6 +116,8 @@ export interface ResourceResponse {
     leaderEmployeeNumber?: string | null
     startDate?: string | null
     daysToEndDate?: number | null
+    /** false when the leader is no longer an NPD lead: a current one must be chosen before saving */
+    leaderNpdLead?: boolean
   } | null
   vacationMonth?: number | null
   termination: { date: string | null; reason: CatalogItem | null } | null

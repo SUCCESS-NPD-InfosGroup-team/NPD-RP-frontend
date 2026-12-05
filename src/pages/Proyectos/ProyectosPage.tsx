@@ -14,7 +14,7 @@ import { getProjectsApi } from '../../services/projects'
 import { getResourcesApi } from '../../services/resources'
 import { projectDetailApi } from '../../services/projectDetail.api'
 import type { CatalogItem } from '../../services/resources.types'
-import { canCreateProjects } from '../../components/layout/roleNavigation'
+import { canDo } from '../../config/permissionMatrix'
 import {
   downloadSpreadsheet,
   fetchAllPages,
@@ -98,7 +98,7 @@ export function ProjectsPage() {
     api,
     refetch,
   } = useProjects(filters)
-  const canManageProjects = canCreateProjects(roles)
+  const canManageProjects = canDo(roles, 'projects-create-edit')
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {

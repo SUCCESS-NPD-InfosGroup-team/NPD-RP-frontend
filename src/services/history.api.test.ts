@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiFetch } from './api'
-import { buildAuditLogQuery, historyApi } from './history.api'
+import { buildAuditLogQuery, buildTimelineQuery, historyApi } from './history.api'
+import { historyMock } from './mocks/history.mock'
 
 vi.mock('./api', () => ({ apiFetch: vi.fn() }))
 
@@ -39,5 +40,119 @@ describe('historyApi', () => {
     }), { status: 403 }))
 
     await expect(historyApi.listAuditLog(7)).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('builds a timeline query with the selected type, inclusive dates and zero-based page', () => {
+    expect(buildTimelineQuery({
+      type: 'EVALUATION',
+      from: '2026-01-01',
+      to: '2026-11-30',
+    }, 3)).toBe('type=EVALUATION&from=2026-01-01&to=2026-11-30&page=2&size=25')
+  })
+
+  it('requests timeline and summary endpoints and normalizes page numbering', async () => {
+    mockedApiFetch
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        items: [],
+        page: { number: 1, size: 25, totalElements: 0, totalPages: 1 },
+        range: { from: '2026-01-01', to: '2026-11-30' },
+        counts: { all: 0, evaluation: 0, recognition: 0, incident: 0, roleChange: 0 },
+      })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        probationEvaluation: { done: false, dueDate: '2027-01-03' },
+        lastEvaluation: null,
+        evaluations: { total: 0, probation: 0, additional: 0 },
+        recognitions: { total: 0, lastDate: null },
+        incidents: { total: 0, lastDate: null, lastSeverity: null },
+        currentRole: { role: 'QA Funcional', level: 2, since: null, previousLevel: null, previousRole: null },
+      })))
+
+    await expect(historyApi.listTimeline(7, { type: 'INCIDENT', from: '2026-01-01' }, 2))
+      .resolves.toMatchObject({ page: { number: 2, size: 25 } })
+    await expect(historyApi.getTimelineSummary(7)).resolves.toMatchObject({
+      evaluations: { total: 0 },
+      currentRole: { role: 'QA Funcional' },
+    })
+    expect(mockedApiFetch).toHaveBeenNthCalledWith(
+      1,
+      'history',
+      '/resources/7/timeline?type=INCIDENT&from=2026-01-01&page=1&size=25',
+    )
+    expect(mockedApiFetch).toHaveBeenNthCalledWith(2, 'history', '/resources/7/timeline/summary')
+  })
+
+  it.each([400, 401, 403, 404])('preserves timeline error details for HTTP %s', async (status) => {
+    mockedApiFetch.mockResolvedValue(new Response(JSON.stringify({
+      code: status === 400 ? 'VALIDATION_FAILED' : 'REQUEST_FAILED',
+      detail: status === 400 ? 'La fecha «Hasta» no puede ser anterior a «Desde».' : 'No se pudo consultar el historial.',
+      errors: status === 400 ? [{ field: 'to', code: 'CONFLICTING_VALUES', message: 'La fecha «Hasta» no puede ser anterior a «Desde».' }] : undefined,
+    }), { status }))
+
+    await expect(historyApi.listTimeline(7)).rejects.toMatchObject({
+      status,
+      ...(status === 400 ? { errors: [{ field: 'to', code: 'CONFLICTING_VALUES' }] } : {}),
+    })
+  })
+
+  it('paginates mock timeline entries and calculates counts without applying the type filter', async () => {
+    const firstPage = await historyMock.listTimeline(7)
+    const secondPage = await historyMock.listTimeline(7, {}, 2)
+    const evaluations = await historyMock.listTimeline(7, { type: 'EVALUATION' })
+
+    expect(firstPage.page).toMatchObject({ number: 1, size: 25, totalElements: 31, totalPages: 2 })
+    expect(firstPage.counts.all).toBe(31)
+    expect(secondPage.items).toHaveLength(6)
+    expect(evaluations.items.every((entry) => entry.type === 'EVALUATION')).toBe(true)
+    expect(evaluations.counts.all).toBe(31)
+  })
+
+  it('keeps mock audit history pagination, facets, and filters working', async () => {
+    const allEntries = await historyMock.listAuditLog(8)
+    const actorEntries = await historyMock.listAuditLog(8, { actor: 'maria.perez' })
+    const fieldEntries = await historyMock.listAuditLog(8, {
+      field: 'status',
+      from: '2026-11-08',
+      to: '2026-11-08',
+    })
+    const secondPage = await historyMock.listAuditLog(7, {}, 2)
+    const empty = await historyMock.listAuditLog(999, {}, 3)
+
+    expect(allEntries.items).toHaveLength(6)
+    expect(allEntries.actors).toEqual(['maria.perez', 'cristian.ruiz', 'laura.gomez'])
+    expect(allEntries.fields.map(({ field }) => field)).toContain('status')
+    expect(actorEntries.items).toHaveLength(3)
+    expect(fieldEntries.items.map(({ id }) => id)).toEqual([3])
+    expect(secondPage).toMatchObject({
+      items: expect.any(Array),
+      page: { number: 2, size: 25, totalElements: 31, totalPages: 2 },
+    })
+    expect(secondPage.items).toHaveLength(6)
+    expect(empty).toMatchObject({ items: [], page: { number: 1, totalElements: 0 } })
+  })
+
+  it('applies inclusive date ranges to mock entries and returns an empty summary for a collaborator without history', async () => {
+    const filtered = await historyMock.listTimeline(8, {
+      type: 'RECOGNITION',
+      from: '2026-03-02',
+      to: '2026-06-20',
+    })
+    const empty = await historyMock.listTimeline(999)
+    const summary = await historyMock.getTimelineSummary(999)
+
+    expect(filtered.items.map((entry) => entry.title)).toEqual(['Reconocimiento de Caja de Ahorros'])
+    expect(filtered.range).toEqual({ from: '2026-03-02', to: '2026-06-20' })
+    expect(filtered.counts).toMatchObject({ all: 2, recognition: 1, roleChange: 1 })
+    expect(empty).toMatchObject({
+      items: [],
+      page: { totalElements: 0 },
+      counts: { all: 0, evaluation: 0, recognition: 0, incident: 0, roleChange: 0 },
+    })
+    expect(summary).toMatchObject({
+      probationEvaluation: { done: false },
+      lastEvaluation: null,
+      evaluations: { total: 0 },
+      recognitions: { total: 0 },
+      incidents: { total: 0 },
+    })
   })
 })

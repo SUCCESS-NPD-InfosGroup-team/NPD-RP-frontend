@@ -19,6 +19,7 @@ interface FieldProps {
   name?: string
   required?: boolean
   disabled?: boolean
+  min?: string
 }
 
 export function Field({
@@ -36,10 +37,11 @@ export function Field({
   name,
   required,
   disabled,
+  min,
 }: Readonly<FieldProps>) {
   const errorId = `${id}-error`
   const describedBy = state === 'error' ? errorId : undefined
-  const className = `ui-field__control${state === 'error' ? ' ui-field__control--error' : ''}`
+  const controlClassName = `ui-field__control${state === 'error' ? ' ui-field__control--error' : ''}`
 
   return (
     <div className="ui-field">
@@ -47,7 +49,7 @@ export function Field({
       <div className="ui-field__control-wrap">
         {type === 'select' ? (
           <select
-            className={className}
+            className={controlClassName}
             id={id}
             name={name}
             value={value}
@@ -64,7 +66,7 @@ export function Field({
           </select>
         ) : (
           <input
-            className={className}
+            className={controlClassName}
             id={id}
             name={name}
             type={inputType ?? 'text'}
@@ -74,6 +76,7 @@ export function Field({
             onChange={onChange}
             required={required}
             disabled={disabled}
+            min={min}
             aria-invalid={state === 'error'}
             aria-describedby={describedBy}
           />

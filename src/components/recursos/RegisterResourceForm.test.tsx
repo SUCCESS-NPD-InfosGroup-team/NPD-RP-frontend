@@ -586,6 +586,70 @@ describe('RegisterResourceForm in edit mode (HU-02, BUG-03)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Tu perfil no tiene permiso para editar recursos.')
   })
 
+  describe('NPD lead mark (SCRUM-242)', () => {
+    const lead = (overrides = {}) => buildResourceResponse({
+      npdLead: true, collaborators: 6, assignment: null, situation: { code: 'LIDER_NPD', label: 'Líder NPD' }, ...overrides,
+    })
+
+    it('shows the mark checked with the collaborators and warns before unmarking (CA-10, CA-13)', async () => {
+      const { updateResource } = setupEdit({ getResource: vi.fn().mockResolvedValue(lead()) })
+      const mark = await screen.findByLabelText(/Es Líder NPD/)
+      expect(mark).toBeChecked()
+      expect(screen.getByText('6 colaboradores')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Ver sus colaboradores' })).toHaveAttribute('href', '/recursos?liderNPD=1045')
+      expect(screen.getByText('Líder NPD', { selector: '.resource-form__chip' })).toBeInTheDocument()
+
+      fireEvent.click(mark)
+      expect(screen.getByRole('status')).toHaveTextContent('Lidera a 6 colaboradores')
+      await screen.findByRole('option', { name: 'Analista' })
+      save()
+      await waitFor(() => expect(updateResource).toHaveBeenCalledWith(1045, expect.objectContaining({ npdLead: false, version: 3 })))
+    })
+
+    it('marks a collaborator as NPD lead and leaves the mark out when it does not change', async () => {
+      const { updateResource } = setupEdit()
+      const mark = await screen.findByLabelText(/Es Líder NPD/)
+      expect(mark).not.toBeChecked()
+      expect(screen.queryByText('Colaboradores a cargo')).not.toBeInTheDocument()
+      await screen.findByRole('option', { name: 'Analista' })
+      save()
+      await waitFor(() => expect(updateResource).toHaveBeenCalledWith(1045, expect.objectContaining({ npdLead: null })))
+      fireEvent.click(mark)
+      save()
+      await waitFor(() => expect(updateResource).toHaveBeenLastCalledWith(1045, expect.objectContaining({ npdLead: true })))
+    })
+
+    it('cannot mark someone on Baja, nor save a lead on Baja (CA-12)', async () => {
+      const { updateResource } = setupEdit({ getResource: vi.fn().mockResolvedValue(lead({ collaborators: 1 })) })
+      const mark = await screen.findByLabelText(/Es Líder NPD/)
+      expect(screen.getByText('1 colaborador')).toBeInTheDocument()
+      await screen.findByRole('option', { name: 'Analista' })
+      change('Estado *', 'BAJA')
+      change('Motivo de desvinculación *', '2')
+      change('Fecha de desvinculación *', '01122026')
+      save()
+      expect(await screen.findByText(/Una persona de Baja no puede ser Líder NPD/)).toBeInTheDocument()
+      expect(updateResource).not.toHaveBeenCalled()
+      fireEvent.click(mark)
+      expect(mark).toBeDisabled()
+      expect(screen.getByText('Una persona de Baja no se puede marcar como Líder NPD.')).toBeInTheDocument()
+    })
+
+    it('does not save a record whose leader is no longer an NPD lead (CA-11)', async () => {
+      const resource = buildResourceResponse()
+      const assignment = { ...resource.assignment!, leaderNpdLead: false }
+      const { updateResource } = setupEdit({ getResource: vi.fn().mockResolvedValue({ ...resource, assignment }) })
+      expect(await screen.findByText('Lorena Batista ya no es líder NPD. Elige un líder NPD actual.')).toBeInTheDocument()
+      expect(screen.getByLabelText('Líder NPD *')).toHaveValue('')
+      await screen.findByRole('option', { name: 'Analista' })
+      save()
+      expect(await screen.findByRole('alert', { name: '' })).toBeInTheDocument()
+      expect(updateResource).not.toHaveBeenCalled()
+      change('Líder NPD *', '755')
+      expect(screen.queryByText(/ya no es líder NPD/)).not.toBeInTheDocument()
+    })
+  })
+
   it('shows a retry when the record cannot be loaded', async () => {
     const getResource = vi.fn()
       .mockRejectedValueOnce(new Error('network'))

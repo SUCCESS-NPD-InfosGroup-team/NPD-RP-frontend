@@ -12,6 +12,10 @@ export default defineConfig({
     setupFiles: './src/setupTests.ts',
 
     include: [
+      'src/App.test.tsx',
+      'src/config/**/*.test.ts',
+      'src/components/usuarios/**/*.test.ts',
+      'src/components/usuarios/**/*.test.tsx',
       'src/pages/Recursos/**/*.test.ts',
       'src/pages/Recursos/**/*.test.tsx',
       'src/pages/Auditoria/**/*.test.ts',
@@ -45,7 +49,6 @@ export default defineConfig({
       'src/pages/Tablero/**',
       'src/pages/Avisos/**',
       'src/pages/Vacaciones/**',
-      'src/components/usuarios/**',
       'src/components/vacaciones/**',
       'src/components/avisos/**',
       'src/context/**',
