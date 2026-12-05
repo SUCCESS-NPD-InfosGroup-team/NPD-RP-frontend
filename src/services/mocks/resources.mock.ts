@@ -1,6 +1,6 @@
 // TEMPORAL SCRUM-84: eliminar al conectar la API real (SCRUM-88)
 import { ApiRequestError } from '../projects.types'
-import type { Catalogs, ExtendEndDateRequest, NpdLeadRequest, ResourceRequest, ResourceResponse, ResourceUpdateRequest } from '../resources.types'
+import type { Catalogs, ExtendEndDateRequest, NpdLeadRequest, ResourceRequest, ResourceResponse, ResourceUpdateRequest, TerminateResourceRequest } from '../resources.types'
 import { addDaysIso, todayIso } from '../../utils/dates'
 
 const catalogs: Catalogs = {
@@ -150,6 +150,41 @@ export const resourcesMock = {
       updatedBy: 'mock',
     }
     resources[resources.indexOf(resource)] = updated
+    return updated
+  },
+  async getTerminationReasons() { return catalogs.terminationReasons },
+  async terminateResource(id: number | string, input: TerminateResourceRequest): Promise<ResourceResponse> {
+    const index = resources.findIndex((item) => String(item.id) === String(id))
+    if (index === -1) throw new ApiRequestError({ status: 404, code: 'NOT_FOUND', detail: 'No existe el recurso.' })
+    const resource = resources[index]
+    if (input.version !== resource.version) {
+      throw new ApiRequestError({
+        status: 409,
+        code: 'CONCURRENT_MODIFICATION',
+        detail: 'Otra persona guardó el registro.',
+        updatedBy: resource.updatedBy,
+      })
+    }
+    const reason = find(catalogs.terminationReasons, input.reasonId)
+    if (!reason) {
+      throw new ApiRequestError({
+        status: 400,
+        code: 'VALIDATION_FAILED',
+        detail: 'Revisa el motivo.',
+        errors: [{ field: 'reasonId', code: 'INVALID', message: 'Motivo de desvinculación no válido.' }],
+      })
+    }
+    const updated: ResourceResponse = {
+      ...resource,
+      status: catalogs.statuses.find((status) => status.code === 'BAJA') ?? resource.status,
+      situation: { code: 'SIN_PROYECTO', label: 'Sin proyecto' },
+      assignment: null,
+      termination: { date: input.date, reason },
+      version: resource.version + 1,
+      updatedAt: new Date().toISOString(),
+      updatedBy: 'mock',
+    }
+    resources[index] = updated
     return updated
   },
   async getResource(id: number | string): Promise<ResourceResponse> {

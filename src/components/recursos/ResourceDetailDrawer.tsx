@@ -5,12 +5,14 @@ import { useResourceDetail } from '../../hooks/useResourceDetail'
 import type { Recurso } from '../../types'
 import type { ResourceLastChange, ResourceResponse } from '../../services/resources.types'
 import { ExtendEndDateModal } from './ExtendEndDateModal'
+import { RemoveFromProjectModal } from './RemoveFromProjectModal'
 import { AlertIcon, ClockIcon, EditIcon, XIcon } from '../icons'
 import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
 import { canPerformResourceAction } from './resourceDetailPermissions'
 import { calculateAssignmentRail } from './resourceAssignmentRail'
 import extendEndDateCalendarIcon from '../../assets/extend-end-date-calendar.svg'
+import removeFromProjectIcon from '../../assets/remove-from-project.svg'
 import {
   formatDaysToEnd,
   formatResourceDate,
@@ -25,6 +27,7 @@ interface ResourceDetailDrawerProps {
   onEdit: (resource: Recurso) => void
   onEndDateExtended?: (resource: ResourceResponse) => void
   onExtensionNotPending?: (message: string) => void
+  onResourceRemoved?: (resource: ResourceResponse) => void
 }
 
 export function ResourceDetailDrawer({
@@ -33,6 +36,7 @@ export function ResourceDetailDrawer({
   onEdit,
   onEndDateExtended,
   onExtensionNotPending,
+  onResourceRemoved,
 }: Readonly<ResourceDetailDrawerProps>) {
   const { roles } = useAuth()
   const navigate = useNavigate()
@@ -47,15 +51,16 @@ export function ResourceDetailDrawer({
   } = useResourceDetail(resource.id)
   const closeRef = useRef<HTMLButtonElement>(null)
   const [extendEndDateOpen, setExtendEndDateOpen] = useState(false)
+  const [removeOpen, setRemoveOpen] = useState(false)
 
   useEffect(() => {
     closeRef.current?.focus()
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !extendEndDateOpen) onClose()
+      if (event.key === 'Escape' && !extendEndDateOpen && !removeOpen) onClose()
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onClose, extendEndDateOpen])
+  }, [onClose, extendEndDateOpen, removeOpen])
 
   return (
     <div className="resource-detail-drawer__layer">
@@ -120,7 +125,9 @@ export function ResourceDetailDrawer({
             <ResourceDetailContent
               detail={detail}
               canExtendEndDate={canPerformResourceAction(roles, 'extend-end-date')}
+              canRemoveFromProject={canPerformResourceAction(roles, 'remove-from-project')}
               onExtendEndDate={() => setExtendEndDateOpen(true)}
+              onRemoveFromProject={() => setRemoveOpen(true)}
             />
           )}
           {!loading && !error && detail && (
@@ -159,6 +166,18 @@ export function ResourceDetailDrawer({
           onRefresh={refetch}
         />
       )}
+      {removeOpen && detail && (
+        <RemoveFromProjectModal
+          resource={detail}
+          onClose={() => setRemoveOpen(false)}
+          onSaved={(saved) => {
+            replaceResource(saved)
+            setRemoveOpen(false)
+            onResourceRemoved?.(saved)
+          }}
+          onRefresh={refetch}
+        />
+      )}
     </div>
   )
 }
@@ -166,11 +185,15 @@ export function ResourceDetailDrawer({
 function ResourceDetailContent({
   detail,
   canExtendEndDate,
+  canRemoveFromProject,
   onExtendEndDate,
+  onRemoveFromProject,
 }: Readonly<{
   detail: ResourceResponse
   canExtendEndDate: boolean
+  canRemoveFromProject: boolean
   onExtendEndDate: () => void
+  onRemoveFromProject: () => void
 }>) {
   const assignment = detail.assignment
   return (
@@ -210,16 +233,27 @@ function ResourceDetailContent({
             {detail.situation.code === 'PENDIENTE_CONFIRMACION' && (
               <>
                 <PendingConfirmationNotice />
-                {canExtendEndDate && (
+                {(canRemoveFromProject || canExtendEndDate) && (
                   <div className="resource-detail-drawer__pending-actions">
-                    <Button
-                      variant="secondary"
-                      className="resource-detail-drawer__extend-button"
-                      icon={<img src={extendEndDateCalendarIcon} alt="" />}
-                      onClick={onExtendEndDate}
-                    >
-                      Extender fecha final
-                    </Button>
+                    {canRemoveFromProject && (
+                      <Button
+                        className="resource-detail-drawer__action-button"
+                        icon={<img src={removeFromProjectIcon} alt="" />}
+                        onClick={onRemoveFromProject}
+                      >
+                        Quitar del proyecto
+                      </Button>
+                    )}
+                    {canExtendEndDate && (
+                      <Button
+                        variant="secondary"
+                        className="resource-detail-drawer__action-button"
+                        icon={<img src={extendEndDateCalendarIcon} alt="" />}
+                        onClick={onExtendEndDate}
+                      >
+                        Extender fecha final
+                      </Button>
+                    )}
                   </div>
                 )}
               </>

@@ -4,6 +4,7 @@ import type {
   CatalogItem,
   Catalogs,
   ExtendEndDateRequest,
+  TerminateResourceRequest,
   NpdLeadRequest,
   ResourceLastChange,
   ResourceRequest,
@@ -92,6 +93,20 @@ export const resourcesApi = {
     return read<ResourceResponse>(await apiFetch(
       'planner',
       `/resources/${encodeURIComponent(String(id))}/end-date-extension`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      },
+    ))
+  },
+  async getTerminationReasons(): Promise<CatalogItem[]> {
+    return listItems<CatalogItem>(CATALOG_PATHS.terminationReasons)
+  },
+  async terminateResource(id: number | string, input: TerminateResourceRequest): Promise<ResourceResponse> {
+    return read<ResourceResponse>(await apiFetch(
+      'planner',
+      `/resources/${encodeURIComponent(String(id))}/termination`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
