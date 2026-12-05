@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
-  ArrowRightLeft,
   ClipboardCheck,
   LockKeyhole,
   PencilLine,
+  Plus,
   Star,
   TriangleAlert,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Paginador } from '../../components/ui/Paginador'
+import roleChangeIcon from '../../assets/icon/role-change.svg'
 import { useCollaboratorTimeline } from '../../hooks/useCollaboratorTimeline'
 import { useResourceDetail } from '../../hooks/useResourceDetail'
 import { ApiRequestError } from '../../services/projects.types'
@@ -113,6 +114,14 @@ export function CollaboratorTimelinePage() {
           <h1>{resourceHeading}</h1>
           <p>{resourceSubtitle}</p>
         </div>
+        <Button
+          className="collaborator-timeline-page__register-button"
+          icon={<Plus aria-hidden="true" />}
+          disabled
+          title="Disponible próximamente"
+        >
+          Registrar entrada
+        </Button>
       </header>
 
       {canRetryResource && (
@@ -256,7 +265,7 @@ function TimelineCard({
       ? <Star aria-hidden="true" />
       : entry.type === 'INCIDENT'
         ? <TriangleAlert aria-hidden="true" />
-        : <ArrowRightLeft aria-hidden="true" />
+        : <img src={roleChangeIcon} alt="" />
   const title = entry.type === 'EVALUATION'
     ? entry.evaluation?.kind === 'PROBATION' ? 'Evaluación de periodo de prueba' : 'Evaluación adicional'
     : entry.type === 'ROLE_CHANGE'

@@ -223,6 +223,7 @@ describe('CollaboratorTimelinePage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: 'Historial · Ana Torres' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Registrar entrada' })).toBeDisabled()
     expect(screen.getByText('#1045 · QA Funcional · Nivel 3 · Caja de Ahorros · líder Ricardo Him')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '2026' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '2025' })).toBeInTheDocument()
