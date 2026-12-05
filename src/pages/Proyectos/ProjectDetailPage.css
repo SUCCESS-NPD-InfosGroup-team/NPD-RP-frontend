@@ -92,19 +92,19 @@
   outline-offset: var(--focus-offset);
 }
 
-.project-detail__actions .project-detail__button:nth-child(1) {
+.project-detail__actions .project-detail__button--export-team {
   width: 152px;
 }
 
-.project-detail__actions .project-detail__button:nth-child(2) {
+.project-detail__actions .project-detail__button--edit-project {
   width: 148px;
 }
 
-.project-detail__actions .project-detail__button:nth-child(3) {
+.project-detail__actions .project-detail__button--register-collaborator {
   width: 227px;
 }
 
-.project-detail__actions .project-detail__button:nth-child(4) {
+.project-detail__actions .project-detail__button--add-collaborators {
   width: 194px;
 }
 

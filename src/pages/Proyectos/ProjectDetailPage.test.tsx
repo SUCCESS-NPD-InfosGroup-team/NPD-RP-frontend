@@ -458,6 +458,7 @@ describe('ProjectDetailPage', () => {
   })
 
   it('navigates to /recursos/:id/editar with project context when clicking Editar on a member (CA-09)', async () => {
+    authMocks.roles = ['operations-administrator']
     render(
       <MemoryRouter initialEntries={['/proyectos/8']}>
         <Routes>
@@ -471,6 +472,14 @@ describe('ProjectDetailPage', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Editar' }))
 
     expect(await screen.findByRole('heading', { name: 'Editar miembro' })).toBeInTheDocument()
+  })
+
+  it.each(['customer-success', 'guest'])('hides member edit actions for %s', async (role) => {
+    authMocks.roles = [role]
+    renderProjectDetail()
+
+    const row = await screen.findByRole('row', { name: /José Samudio/ })
+    expect(within(row).queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
   })
 
   it('removes a selected team member only after confirmation and refreshes the project', async () => {

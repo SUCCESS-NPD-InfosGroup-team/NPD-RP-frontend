@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Download, Pencil, Plus, RotateCcw, UserMinus, UserRoundPlus, UsersRound } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { canDo } from '../../config/permissionMatrix'
+import { canDo, canEdit } from '../../config/permissionMatrix'
 import { ProjectManagementActions } from '../../components/proyectos/ProjectManagementActions'
 import { RemoveMembersDialog, type RemovableProjectMember } from '../../components/proyectos/RemoveMembersDialog'
 import { useProjectDetail } from '../../hooks/useProjectDetail'
@@ -37,6 +37,7 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
   const [removalMembers, setRemovalMembers] = useState<RemovableProjectMember[] | null>(null)
   const [reloadAfterRemovalFailure, setReloadAfterRemovalFailure] = useState(false)
   const canManageProjects = canDo(roles, 'projects-create-edit')
+  const canEditMembers = canEdit(roles, 'resource-editor')
   const canRemoveMembers = canDo(roles, 'projects-assign-collaborators') && project?.active === true
 
   async function confirmRemoval(): Promise<void> {
@@ -167,7 +168,7 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
         </div>
         <div className="project-detail__actions" aria-label="Acciones del proyecto">
           <button
-            className="project-detail__button"
+            className="project-detail__button project-detail__button--export-team"
             type="button"
             onClick={() => void handleExportTeam()}
             disabled={empty || exportingTeam}
@@ -193,10 +194,10 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
           )}
           {project.active && (
             <>
-              <button className="project-detail__button" type="button" disabled title="Disponible próximamente">
+              <button className="project-detail__button project-detail__button--register-collaborator" type="button" disabled title="Disponible próximamente">
                 <Plus aria-hidden="true" /> Registrar colaborador nuevo
               </button>
-              <button className="project-detail__button project-detail__button--primary" type="button" disabled title="Disponible próximamente">
+              <button className="project-detail__button project-detail__button--primary project-detail__button--add-collaborators" type="button" disabled title="Disponible próximamente">
                 <UserRoundPlus aria-hidden="true" /> Agregar colaboradores
               </button>
             </>
@@ -244,6 +245,7 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
           <TeamTable
             project={project}
             members={members}
+            canEditMembers={canEditMembers}
             canRemoveMembers={canRemoveMembers}
             onRemoveMembers={setRemovalMembers}
           />
@@ -491,11 +493,13 @@ function ProjectTimeline({
 function TeamTable({
   project,
   members,
+  canEditMembers,
   canRemoveMembers,
   onRemoveMembers,
 }: Readonly<{
   project: ProjectDetail
   members: ProjectDetailMember[]
+  canEditMembers: boolean
   canRemoveMembers: boolean
   onRemoveMembers: (members: RemovableProjectMember[]) => void
 }>) {
@@ -568,7 +572,7 @@ function TeamTable({
             <col className="project-detail__column-situation" />
             <col className="project-detail__column-team" />
             <col className="project-detail__column-contact" />
-            <col className="project-detail__column-actions" />
+            {canEditMembers && <col className="project-detail__column-actions" />}
           </colgroup>
           <thead>
             <tr>
@@ -591,7 +595,9 @@ function TeamTable({
               <th scope="col">SITUACIÓN</th>
               <th scope="col">EQUIPO</th>
               <th scope="col">CONTACTO POR CLIENTE</th>
-              <th scope="col"><span className="project-detail__visually-hidden">Acciones</span></th>
+              {canEditMembers && (
+                <th scope="col"><span className="project-detail__visually-hidden">Acciones</span></th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -635,15 +641,17 @@ function TeamTable({
                 <td title={member.clientContactEmail ?? undefined}>
                   {member.clientContactEmail ?? '—'}
                 </td>
-                <td>
-                  <button
-                    className="project-detail__edit"
-                    type="button"
-                    onClick={() => navigate(`/recursos/${member.id}/editar`, { state: { fromProject: { id: project.id, name: project.name } } })}
-                  >
-                    <Pencil aria-hidden="true" /> Editar
-                  </button>
-                </td>
+                {canEditMembers && (
+                  <td>
+                    <button
+                      className="project-detail__edit"
+                      type="button"
+                      onClick={() => navigate(`/recursos/${member.id}/editar`, { state: { fromProject: { id: project.id, name: project.name } } })}
+                    >
+                      <Pencil aria-hidden="true" /> Editar
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -678,10 +686,10 @@ function EmptyTeam({ project }: Readonly<{ project: ProjectDetail }>) {
         proyecto aparecen primero, y también puedes mover a alguien de otro proyecto.
       </p>
       <div className="project-detail__empty-actions">
-        <button className="project-detail__button" type="button" disabled title="Disponible próximamente">
+        <button className="project-detail__button project-detail__button--register-collaborator" type="button" disabled title="Disponible próximamente">
           <Plus aria-hidden="true" /> Registrar colaborador nuevo
         </button>
-        <button className="project-detail__button project-detail__button--primary" type="button" disabled title="Disponible próximamente">
+        <button className="project-detail__button project-detail__button--primary project-detail__button--add-collaborators" type="button" disabled title="Disponible próximamente">
           <UserRoundPlus aria-hidden="true" /> Agregar colaboradores
         </button>
       </div>
