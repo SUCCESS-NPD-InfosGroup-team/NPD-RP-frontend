@@ -11,10 +11,12 @@ import { CollaboratorTimelinePage } from './CollaboratorTimelinePage'
 
 const mocks = vi.hoisted(() => ({
   getHistoryApi: vi.fn(),
+  useAuth: vi.fn(),
   useResourceDetail: vi.fn(),
 }))
 
 vi.mock('../../services/history', () => ({ getHistoryApi: mocks.getHistoryApi }))
+vi.mock('../../context/AuthContext', () => ({ useAuth: mocks.useAuth }))
 vi.mock('../../hooks/useResourceDetail', () => ({ useResourceDetail: mocks.useResourceDetail }))
 
 const entries: TimelineEntry[] = [
@@ -211,6 +213,9 @@ describe('CollaboratorTimelinePage', () => {
     listTimeline.mockResolvedValue(timelineResponse)
     getTimelineSummary.mockResolvedValue(summary)
     mocks.getHistoryApi.mockResolvedValue({ listTimeline, getTimelineSummary })
+    mocks.useAuth.mockReturnValue({
+      hasRole: vi.fn((role: string) => role === 'operations-administrator'),
+    })
     mocks.useResourceDetail.mockReturnValue({
       resource,
       loading: false,
@@ -249,6 +254,19 @@ describe('CollaboratorTimelinePage', () => {
     expect(screen.getByText('Próximamente. Se calculará con este historial.')).toBeInTheDocument()
     expect(getTimelineSummary).toHaveBeenCalledOnce()
   })
+
+  it.each(['customer-success', 'guest', 'npd-leader'])(
+    'hides the register-entry action for %s',
+    async (role) => {
+      mocks.useAuth.mockReturnValue({
+        hasRole: vi.fn((checkedRole: string) => checkedRole === 'operations-administrator' && role === checkedRole),
+      })
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'Historial · Ana Torres' })
+      expect(screen.queryByRole('button', { name: 'Registrar entrada' })).not.toBeInTheDocument()
+    },
+  )
 
   it('combines type and range filters, resets pagination, and requests subsequent pages', async () => {
     const secondPage: TimelinePage = {

@@ -11,6 +11,7 @@ import {
 import { Button } from '../../components/ui/Button'
 import { Paginador } from '../../components/ui/Paginador'
 import roleChangeIcon from '../../assets/icon/role-change.svg'
+import { useAuth } from '../../context/AuthContext'
 import { useCollaboratorTimeline } from '../../hooks/useCollaboratorTimeline'
 import { useResourceDetail } from '../../hooks/useResourceDetail'
 import { ApiRequestError } from '../../services/projects.types'
@@ -36,6 +37,7 @@ const typeFilters: ReadonlyArray<{
 
 export function CollaboratorTimelinePage() {
   const { resourceId } = useParams()
+  const { hasRole } = useAuth()
   const { resource, loading: resourceLoading, error: resourceError, refetch: refetchResource } =
     useResourceDetail(resourceId ?? null)
   const [selectedType, setSelectedType] = useState<TimelineEntryType>()
@@ -114,14 +116,16 @@ export function CollaboratorTimelinePage() {
           <h1>{resourceHeading}</h1>
           <p>{resourceSubtitle}</p>
         </div>
-        <Button
-          className="collaborator-timeline-page__register-button"
-          icon={<Plus aria-hidden="true" />}
-          disabled
-          title="Disponible próximamente"
-        >
-          Registrar entrada
-        </Button>
+        {hasRole('operations-administrator') && (
+          <Button
+            className="collaborator-timeline-page__register-button"
+            icon={<Plus aria-hidden="true" />}
+            disabled
+            title="Disponible próximamente"
+          >
+            Registrar entrada
+          </Button>
+        )}
       </header>
 
       {canRetryResource && (
