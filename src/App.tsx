@@ -18,6 +18,7 @@ import { ProjectsPage } from './pages/Proyectos/ProyectosPage'
 import { ProjectDetailPage } from './pages/Proyectos/ProjectDetailPage'
 import { UsuariosPage } from './pages/Usuarios/UsuariosPage'
 import { AuditoriaPage } from './pages/Auditoria/AuditoriaPage'
+import { CollaboratorTimelinePage } from './pages/Recursos/CollaboratorTimelinePage'
 
 export interface AppProps {
   onRegisterResource?: () => void
@@ -100,6 +101,14 @@ export default function App({
             element={
               <RoleGuard role={roles} screen="audit">
                 <AuditoriaPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="recursos/:resourceId/historial"
+            element={
+              <RoleGuard role={roles} screen="collaborator-history">
+                <CollaboratorTimelinePage />
               </RoleGuard>
             }
           />

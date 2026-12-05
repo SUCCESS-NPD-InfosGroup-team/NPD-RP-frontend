@@ -140,7 +140,13 @@ export function ResourceDetailDrawer({
             <Button icon={<EditIcon />} onClick={() => onEdit(resource)}>Editar registro</Button>
           )}
           {canPerformResourceAction(roles, 'history') && (
-            <Button variant="secondary" icon={<ClockIcon />} onClick={() => undefined}>Historial</Button>
+            <Button
+              variant="secondary"
+              icon={<ClockIcon />}
+              onClick={() => navigate(`/recursos/${resource.id}/historial`, { state: { resource } })}
+            >
+              Historial
+            </Button>
           )}
           {canPerformResourceAction(roles, 'audit') && (
             <Button variant="secondary" icon={<ClockIcon />} onClick={() => navigate(`/auditoria/${resource.id}`)}>Auditoría</Button>

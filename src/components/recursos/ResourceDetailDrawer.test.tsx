@@ -22,6 +22,12 @@ function CurrentPath() {
   return <output data-testid="current-path">{location.pathname}</output>
 }
 
+function CurrentResourceState() {
+  const location = useLocation()
+  const selectedResource = (location.state as { resource?: Recurso } | null)?.resource
+  return <output data-testid="history-resource-id">{selectedResource?.id}</output>
+}
+
 const resource: Recurso = {
   id: '7',
   nEmpleado: '#1045',
@@ -128,6 +134,30 @@ describe('ResourceDetailDrawer', () => {
     expect(screen.getByTestId('current-path')).toHaveTextContent('/auditoria/7')
   })
 
+  it('shows and opens collaborator history for Customer Success', () => {
+    mockedUseAuth.mockReturnValue({ roles: ['customer-success'] })
+    testingRender(
+      <MemoryRouter initialEntries={['/recursos']}>
+        <ResourceDetailDrawer resource={resource} onClose={vi.fn()} onEdit={vi.fn()} />
+        <CurrentPath />
+        <CurrentResourceState />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Historial' }))
+
+    expect(screen.getByTestId('current-path')).toHaveTextContent('/recursos/7/historial')
+    expect(screen.getByTestId('history-resource-id')).toHaveTextContent('7')
+    expect(screen.queryByRole('button', { name: 'Editar registro' })).not.toBeInTheDocument()
+  })
+
+  it('does not show collaborator history to Guest', () => {
+    mockedUseAuth.mockReturnValue({ roles: ['guest'] })
+    render(<ResourceDetailDrawer resource={resource} onClose={vi.fn()} onEdit={vi.fn()} />)
+
+    expect(screen.queryByRole('button', { name: 'Historial' })).not.toBeInTheDocument()
+  })
+
   it('renders the backend status label while the detail request is loading', () => {
     mockedUseResourceDetail.mockReturnValue({ loading: true, error: undefined, refetch: vi.fn() })
     const selectedResource = { ...resource }
@@ -147,6 +177,7 @@ describe('ResourceDetailDrawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(refetch).toHaveBeenCalledOnce()
     expect(screen.queryByRole('button', { name: 'Editar registro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Historial' })).not.toBeInTheDocument()
   })
 
   it('renders the current Figma section order and definition rows', () => {

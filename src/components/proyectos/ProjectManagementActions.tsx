@@ -78,7 +78,7 @@ export function ProjectManagementActions({
 
   return (
     <>
-      <button className="project-detail__button" type="button" onClick={openEdit}>
+      <button className="project-detail__button project-detail__button--edit-project" type="button" onClick={openEdit}>
         <Pencil aria-hidden="true" /> Editar proyecto
       </button>
 

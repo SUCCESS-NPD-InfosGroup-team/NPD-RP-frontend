@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Download, Pencil, Plus, RotateCcw, UserRoundPlus, UsersRound } from 'lucide-react'
+import { Download, Pencil, Plus, RotateCcw, UserMinus, UserRoundPlus, UsersRound } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { canDo } from '../../config/permissionMatrix'
+import { canDo, canEdit } from '../../config/permissionMatrix'
 import { ProjectManagementActions } from '../../components/proyectos/ProjectManagementActions'
+import { RemoveMembersDialog, type RemovableProjectMember } from '../../components/proyectos/RemoveMembersDialog'
 import { useProjectDetail } from '../../hooks/useProjectDetail'
+import { BulkAssignmentApiError, bulkAssignmentApi } from '../../services/bulkAssignment.api'
 import { projectDetailApi } from '../../services/projectDetail.api'
 import type { ProjectDetail, ProjectDetailMember } from '../../services/projectDetail.types'
 import { downloadExcel, spreadsheetFileName, type SpreadsheetRow } from '../../utils/spreadsheetExport'
@@ -32,7 +34,44 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
   const [exportError, setExportError] = useState('')
   const [reactivating, setReactivating] = useState(false)
   const [reactivationError, setReactivationError] = useState('')
+  const [removalMembers, setRemovalMembers] = useState<RemovableProjectMember[] | null>(null)
+  const [reloadAfterRemovalFailure, setReloadAfterRemovalFailure] = useState(false)
   const canManageProjects = canDo(roles, 'projects-create-edit')
+  const canEditMembers = canEdit(roles, 'resource-editor')
+  const canRemoveMembers = canDo(roles, 'projects-assign-collaborators') && project?.active === true
+
+  async function confirmRemoval(): Promise<void> {
+    if (!project || !removalMembers?.length) return
+
+    const members = removalMembers.map(({ employeeId, version }) => {
+      if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) {
+        throw new Error('Recarga el equipo del proyecto y vuelve a intentar la retirada.')
+      }
+      return { employeeId, version }
+    })
+    try {
+      await bulkAssignmentApi.removeMembers(project.id, { members })
+    } catch (cause) {
+      if (cause instanceof BulkAssignmentApiError && cause.status === 409) {
+        setReloadAfterRemovalFailure(true)
+        throw new Error(
+          'El equipo cambió desde que abriste la confirmación. Cierra esta ventana para recargar el proyecto y vuelve a seleccionar a las personas.',
+          { cause },
+        )
+      }
+      throw cause
+    }
+    setRemovalMembers(null)
+    await reload()
+  }
+
+  function closeRemovalDialog(): void {
+    setRemovalMembers(null)
+    if (reloadAfterRemovalFailure) {
+      setReloadAfterRemovalFailure(false)
+      void reload()
+    }
+  }
 
   async function handleExportTeam(): Promise<void> {
     if (!project || empty || exportingTeam) return
@@ -129,7 +168,7 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
         </div>
         <div className="project-detail__actions" aria-label="Acciones del proyecto">
           <button
-            className="project-detail__button"
+            className="project-detail__button project-detail__button--export-team"
             type="button"
             onClick={() => void handleExportTeam()}
             disabled={empty || exportingTeam}
@@ -155,10 +194,10 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
           )}
           {project.active && (
             <>
-              <button className="project-detail__button" type="button" disabled title="Disponible próximamente">
+              <button className="project-detail__button project-detail__button--register-collaborator" type="button" disabled title="Disponible próximamente">
                 <Plus aria-hidden="true" /> Registrar colaborador nuevo
               </button>
-              <button className="project-detail__button project-detail__button--primary" type="button" disabled title="Disponible próximamente">
+              <button className="project-detail__button project-detail__button--primary project-detail__button--add-collaborators" type="button" disabled title="Disponible próximamente">
                 <UserRoundPlus aria-hidden="true" /> Agregar colaboradores
               </button>
             </>
@@ -203,9 +242,22 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
         {empty ? (
           <EmptyTeam project={project} />
         ) : (
-          <TeamTable project={project} members={members} />
+          <TeamTable
+            project={project}
+            members={members}
+            canEditMembers={canEditMembers}
+            canRemoveMembers={canRemoveMembers}
+            onRemoveMembers={setRemovalMembers}
+          />
         )}
       </section>
+      {removalMembers && (
+        <RemoveMembersDialog
+          members={removalMembers}
+          onClose={closeRemovalDialog}
+          onConfirm={confirmRemoval}
+        />
+      )}
     </section>
   )
 }
@@ -438,13 +490,34 @@ function ProjectTimeline({
   )
 }
 
-function TeamTable({ project, members }: Readonly<{ project: ProjectDetail; members: ProjectDetailMember[] }>) {
+function TeamTable({
+  project,
+  members,
+  canEditMembers,
+  canRemoveMembers,
+  onRemoveMembers,
+}: Readonly<{
+  project: ProjectDetail
+  members: ProjectDetailMember[]
+  canEditMembers: boolean
+  canRemoveMembers: boolean
+  onRemoveMembers: (members: RemovableProjectMember[]) => void
+}>) {
   const navigate = useNavigate()
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set())
   const selectAllRef = useRef<HTMLInputElement>(null)
-  const selectedCount = members.filter((member) => selectedIds.has(member.id)).length
+  const selectedMembers = members.filter((member) => selectedIds.has(member.id))
+  const selectedCount = selectedMembers.length
   const allSelected = members.length > 0 && selectedCount === members.length
   const partiallySelected = selectedCount > 0 && !allSelected
+  const removableProjectMembers = (teamMembers: ProjectDetailMember[]): RemovableProjectMember[] =>
+    teamMembers.map((member) => ({
+      employeeId: member.id,
+      name: member.name,
+      projectId: project.id,
+      projectName: project.name,
+      version: member.version,
+    }))
 
   useEffect(() => {
     if (selectAllRef.current) selectAllRef.current.indeterminate = partiallySelected
@@ -467,21 +540,31 @@ function TeamTable({ project, members }: Readonly<{ project: ProjectDetail; memb
     <>
       <div className="project-detail__team-help">
         <span>Marca colaboradores para cambiar su líder o fecha final en bloque, moverlos o quitarlos.</span>
-        {selectedCount > 0 && (
-          <button
-            className="project-detail__bulk-action"
-            type="button"
-            disabled
-            title="Disponible en SCRUM-128"
-          >
-            Editar en bloque
-          </button>
+        {canRemoveMembers && selectedCount > 0 && (
+          <div className="project-detail__team-help-actions">
+            <button
+              className="project-detail__bulk-action project-detail__bulk-action--danger"
+              type="button"
+              onClick={() => onRemoveMembers(removableProjectMembers(selectedMembers))}
+            >
+              <UserMinus aria-hidden="true" />
+              Quitar {selectedCount} {selectedCount === 1 ? 'colaborador' : 'colaboradores'}
+            </button>
+            <button
+              className="project-detail__bulk-action"
+              type="button"
+              disabled
+              title="Disponible en SCRUM-128"
+            >
+              Editar en bloque
+            </button>
+          </div>
         )}
       </div>
       <div className="project-detail__table-wrap">
         <table className="project-detail__table" aria-label="Equipo del proyecto">
           <colgroup>
-            <col className="project-detail__column-select" />
+            {canRemoveMembers && <col className="project-detail__column-select" />}
             <col className="project-detail__column-name" />
             <col className="project-detail__column-role" />
             <col className="project-detail__column-leader" />
@@ -489,20 +572,22 @@ function TeamTable({ project, members }: Readonly<{ project: ProjectDetail; memb
             <col className="project-detail__column-situation" />
             <col className="project-detail__column-team" />
             <col className="project-detail__column-contact" />
-            <col className="project-detail__column-actions" />
+            {canEditMembers && <col className="project-detail__column-actions" />}
           </colgroup>
           <thead>
             <tr>
-              <th scope="col">
-                <span className="project-detail__visually-hidden">Seleccionar</span>
-                <input
-                  ref={selectAllRef}
-                  type="checkbox"
-                  aria-label="Seleccionar todos los colaboradores"
-                  checked={allSelected}
-                  onChange={(event) => toggleAll(event.currentTarget.checked)}
-                />
-              </th>
+              {canRemoveMembers && (
+                <th scope="col">
+                  <span className="project-detail__visually-hidden">Seleccionar</span>
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    aria-label="Seleccionar todos los colaboradores"
+                    checked={allSelected}
+                    onChange={(event) => toggleAll(event.currentTarget.checked)}
+                  />
+                </th>
+              )}
               <th scope="col">COLABORADOR</th>
               <th scope="col">ROL EN CLIENTE</th>
               <th scope="col">LÍDER NPD</th>
@@ -510,7 +595,9 @@ function TeamTable({ project, members }: Readonly<{ project: ProjectDetail; memb
               <th scope="col">SITUACIÓN</th>
               <th scope="col">EQUIPO</th>
               <th scope="col">CONTACTO POR CLIENTE</th>
-              <th scope="col"><span className="project-detail__visually-hidden">Acciones</span></th>
+              {canEditMembers && (
+                <th scope="col"><span className="project-detail__visually-hidden">Acciones</span></th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -519,14 +606,16 @@ function TeamTable({ project, members }: Readonly<{ project: ProjectDetail; memb
                 className={member.status.code === 'LICENCIA' ? 'project-detail__table-row--license' : undefined}
                 key={member.id}
               >
-                <td>
-                  <input
-                    type="checkbox"
-                    aria-label={`Seleccionar a ${member.name}`}
-                    checked={selectedIds.has(member.id)}
-                    onChange={(event) => toggleMember(member.id, event.currentTarget.checked)}
-                  />
-                </td>
+                {canRemoveMembers && (
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`Seleccionar a ${member.name}`}
+                      checked={selectedIds.has(member.id)}
+                      onChange={(event) => toggleMember(member.id, event.currentTarget.checked)}
+                    />
+                  </td>
+                )}
                 <td>
                   <strong className="project-detail__member-name">{member.name}</strong>
                   <span className="project-detail__member-meta">
@@ -552,15 +641,17 @@ function TeamTable({ project, members }: Readonly<{ project: ProjectDetail; memb
                 <td title={member.clientContactEmail ?? undefined}>
                   {member.clientContactEmail ?? '—'}
                 </td>
-                <td>
-                  <button
-                    className="project-detail__edit"
-                    type="button"
-                    onClick={() => navigate(`/recursos/${member.id}/editar`, { state: { fromProject: { id: project.id, name: project.name } } })}
-                  >
-                    <Pencil aria-hidden="true" /> Editar
-                  </button>
-                </td>
+                {canEditMembers && (
+                  <td>
+                    <button
+                      className="project-detail__edit"
+                      type="button"
+                      onClick={() => navigate(`/recursos/${member.id}/editar`, { state: { fromProject: { id: project.id, name: project.name } } })}
+                    >
+                      <Pencil aria-hidden="true" /> Editar
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -595,10 +686,10 @@ function EmptyTeam({ project }: Readonly<{ project: ProjectDetail }>) {
         proyecto aparecen primero, y también puedes mover a alguien de otro proyecto.
       </p>
       <div className="project-detail__empty-actions">
-        <button className="project-detail__button" type="button" disabled title="Disponible próximamente">
+        <button className="project-detail__button project-detail__button--register-collaborator" type="button" disabled title="Disponible próximamente">
           <Plus aria-hidden="true" /> Registrar colaborador nuevo
         </button>
-        <button className="project-detail__button project-detail__button--primary" type="button" disabled title="Disponible próximamente">
+        <button className="project-detail__button project-detail__button--primary project-detail__button--add-collaborators" type="button" disabled title="Disponible próximamente">
           <UserRoundPlus aria-hidden="true" /> Agregar colaboradores
         </button>
       </div>

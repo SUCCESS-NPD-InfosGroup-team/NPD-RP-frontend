@@ -120,6 +120,25 @@ describe('bulkAssignmentApi', () => {
     }))
   })
 
+  it('posts versioned members to the project removal endpoint', async () => {
+    const request = {
+      members: [{ employeeId: 890, version: 2 }],
+    }
+    const response = {
+      project: { id: 7, name: 'Core QA' },
+      removed: 1,
+      members: [{ id: 890, name: 'Jorge Castillo', version: 3 }],
+    }
+    fetchMock.mockResolvedValue(jsonResponse(response))
+
+    await expect(bulkAssignmentApi.removeMembers(7, request)).resolves.toEqual(response)
+
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/v1/planner/projects/7/members/removal')
+    expect(init?.method).toBe('POST')
+    expect(init?.body).toBe(JSON.stringify(request))
+  })
+
   it('preserves row validation errors with the backend fields and no message', async () => {
     fetchMock.mockResolvedValue(jsonResponse({
       code: 'VALIDATION_FAILED',

@@ -9,8 +9,10 @@ import { useAuth } from '../../context/AuthContext';
 import { canEdit } from '../../config/permissionMatrix';
 import { ResourceDetailDrawer } from '../../components/recursos/ResourceDetailDrawer';
 import { BulkAssignmentPanel } from '../../components/recursos/BulkAssignmentPanel';
+import { RemoveMembersDialog, type RemovableProjectMember } from '../../components/proyectos/RemoveMembersDialog';
 import { useBulkAssign, type BulkAssignResource } from '../../hooks/useBulkAssign';
 import type { BulkAssignmentResponse } from '../../services/bulkAssignment.types';
+import { BulkAssignmentApiError, bulkAssignmentApi } from '../../services/bulkAssignment.api';
 import { ChevronLeft, ChevronRight, Download, GanttChartSquare, Plus, Table, UserPlus, X } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { LEADER_PARAM, type NpdLeadUnmarkedState } from '../../components/recursos/registerProject';
@@ -126,6 +128,22 @@ function toBulkAssignResource(resource: Recurso & { projectId?: number | null })
     currentClientName: clientName,
     currentProjectName: projectName,
     currentProjectId: resource.projectId,
+  };
+}
+
+function toRemovableProjectMember(person: BulkAssignResource): RemovableProjectMember | null {
+  const projectId = person.currentProjectId;
+  if (typeof projectId !== 'number' || !Number.isSafeInteger(projectId) || projectId < 1) return null;
+
+  const projectName = person.currentProjectName ?? `Proyecto ${projectId}`;
+  return {
+    employeeId: person.employeeId,
+    name: person.name,
+    projectId,
+    projectName: person.currentClientName
+      ? `${person.currentClientName} · ${projectName}`
+      : projectName,
+    version: person.version,
   };
 }
 
@@ -295,11 +313,13 @@ export const ResourcesPage = () => {
   const selectionBarRef = useRef<HTMLDivElement>(null);
   const [selectionBarHeight, setSelectionBarHeight] = useState(0);
   const navigate = useNavigate();
+  const location = useLocation();
   const openRegisterResource = useOpenRegisterResource();
   const [recursos, setRecursos] = useState<Recurso[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [recursoSeleccionado, setRecursoSeleccionado] = useState<Recurso | null>(null);
+  const resourceFromHistory = (location.state as { resource?: Recurso } | null)?.resource;
+  const [recursoSeleccionado, setRecursoSeleccionado] = useState<Recurso | null>(() => resourceFromHistory ?? null);
   const [searchParams] = useSearchParams();
   const [filters, setFilters] = useState<Filters>(() => {
     const leaderId = searchParams.get(LEADER_PARAM);
@@ -309,7 +329,6 @@ export const ResourcesPage = () => {
   const [pageInfo, setPageInfo] = useState<PageInfo>(EMPTY_PAGE);
   /** Líderes NPD sin proyecto entre los resultados: no son colaboradores (SCRUM-242, CA-17) */
   const [leadTotal, setLeadTotal] = useState(0);
-  const location = useLocation();
   /** Al quitar la marca de líder NPD (SCRUM-242, HU-02 CA-12): a quién se le quitó y a cuántos lideraba */
   const [unmarkedLead, setUnmarkedLead] = useState(() => (location.state as NpdLeadUnmarkedState | null)?.npdLeadUnmarked);
   const [catalogError, setCatalogError] = useState(false);
@@ -317,7 +336,15 @@ export const ResourcesPage = () => {
   const [exportError, setExportError] = useState<string | null>(null);
   const [assignmentPanelOpen, setAssignmentPanelOpen] = useState(false);
   const [assignmentToast, setAssignmentToast] = useState('');
+  const [removalDialogOpen, setRemovalDialogOpen] = useState(false);
   const selectedIds = new Set(assignment.selectedPeople.map(person => String(person.employeeId)));
+  const removalMembers = assignment.selectedPeople
+    .map(toRemovableProjectMember)
+    .filter((member): member is RemovableProjectMember => member !== null);
+  const missingRemovalVersion = removalMembers.some((member) =>
+    typeof member.version !== 'number' || !Number.isSafeInteger(member.version) || member.version < 0,
+  );
+  const unaffectedRemovalCount = assignment.selectedCount - removalMembers.length;
   const [viewMode, setViewMode] = useState<'roster' | 'tabla'>('roster');
 
   useEffect(() => {
@@ -367,6 +394,7 @@ export const ResourcesPage = () => {
 
 
   const openResourceDetail = (resource: Recurso) => setRecursoSeleccionado(resource);
+
   // BUG-01: opciones de los filtros desde la API; si fallan se avisa (BUG-02)
   const loadCatalogos = useCallback(async () => {
     try {
@@ -511,6 +539,75 @@ useEffect(() => {
     } finally {
       setExporting(false);
     }
+  };
+
+  const handleRemoveSelected = async (): Promise<void> => {
+    if (removalMembers.length === 0) return;
+    if (missingRemovalVersion) {
+      throw new Error('Recarga Recursos y vuelve a seleccionar a las personas antes de quitarlas del proyecto.');
+    }
+
+    const versionedMembers = removalMembers.filter(
+      (member): member is RemovableProjectMember & { version: number } =>
+        typeof member.version === 'number' && Number.isSafeInteger(member.version) && member.version >= 0,
+    );
+    const groups = new Map<number, Array<RemovableProjectMember & { version: number }>>();
+    versionedMembers.forEach((member) => {
+      const current = groups.get(member.projectId) ?? [];
+      current.push(member);
+      groups.set(member.projectId, current);
+    });
+
+    const outcomes = await Promise.all([...groups].map(async ([projectId, members]) => {
+      try {
+        await bulkAssignmentApi.removeMembers(projectId, {
+          members: members.map((member) => ({
+            employeeId: member.employeeId,
+            version: member.version,
+          })),
+        });
+        return { projectId, members, error: null };
+      } catch (cause) {
+        return { projectId, members, error: cause };
+      }
+    }));
+    const successfulIds = outcomes
+      .filter((outcome) => outcome.error === null)
+      .flatMap((outcome) => outcome.members.map((member) => member.employeeId));
+    const failures = outcomes.filter((outcome) => outcome.error !== null);
+    const removedCount = successfulIds.length;
+
+    if (successfulIds.length > 0) {
+      assignment.removeSelectedPeople(successfulIds);
+    }
+    await fetchData();
+
+    if (failures.length > 0) {
+      const failureDetails = failures.map(({ members, error }) => {
+        const projectName = members[0]?.projectName ?? 'un proyecto';
+        const detail = error instanceof BulkAssignmentApiError
+          ? error.status === 403
+            ? 'No tienes permiso para quitar colaboradores.'
+            : error.status === 404
+              ? 'El proyecto ya no existe.'
+              : error.status === 409
+                ? 'Los datos cambiaron. Cierra la confirmación, limpia la selección y selecciona de nuevo los registros actualizados.'
+                : error.message
+          : error instanceof Error
+            ? error.message
+            : 'Error desconocido.';
+        return `${projectName}: ${detail}`;
+      });
+      const partialMessage = removedCount > 0
+        ? `Se quitaron ${removedCount} ${removedCount === 1 ? 'colaborador' : 'colaboradores'} de otros proyectos. `
+        : '';
+      throw new Error(`${partialMessage}No se pudo completar la retirada: ${failureDetails.join(' ')}`);
+    }
+
+    assignment.clearSelection();
+    setAssignmentToast(
+      `${removedCount === 1 ? 'El colaborador quedó' : `${removedCount} colaboradores quedaron`} Sin proyecto.`,
+    );
   };
 
   const grupos: Grupo[] = Object.values(
@@ -1161,8 +1258,13 @@ useEffect(() => {
           <button
             type="button"
             className="resource-selection-bar__button"
-            disabled
-            title="Disponible en HU-08"
+            disabled={removalMembers.length === 0 || missingRemovalVersion}
+            title={missingRemovalVersion
+              ? 'Recarga Recursos para actualizar las versiones seleccionadas'
+              : removalMembers.length === 0
+                ? 'Selecciona colaboradores que tengan un proyecto'
+                : undefined}
+            onClick={() => setRemovalDialogOpen(true)}
           >
             <img src={selectionRemoveIcon} alt="" aria-hidden="true" />
             Quitar de proyecto
@@ -1218,6 +1320,14 @@ useEffect(() => {
           assignment={assignment}
           onClose={() => setAssignmentPanelOpen(false)}
           onAssigned={handleAssigned}
+        />
+      )}
+      {isAdmin && removalDialogOpen && (
+        <RemoveMembersDialog
+          members={removalMembers}
+          unaffectedCount={unaffectedRemovalCount}
+          onClose={() => setRemovalDialogOpen(false)}
+          onConfirm={handleRemoveSelected}
         />
       )}
 

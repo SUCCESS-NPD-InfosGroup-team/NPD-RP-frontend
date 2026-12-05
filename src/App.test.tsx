@@ -14,6 +14,9 @@ vi.mock('./components/recursos/RecursosGantt', () => ({
 vi.mock('./pages/Recursos/ResourcesPage', () => ({
   ResourcesPage: () => <h1>Recursos</h1>
 }))
+vi.mock('./pages/Recursos/CollaboratorTimelinePage', () => ({
+  CollaboratorTimelinePage: () => <h1>Historial del colaborador</h1>,
+}))
 
 vi.mock('./auth/keycloak', async () => (await import('./test/keycloakMock')).fakeAuthModule)
 
@@ -24,6 +27,7 @@ const routeCases = [
   ['/usuarios', 'Usuarios'],
   ['/avisos', 'Avisos'],
   ['/auditoria', 'Auditoría'],
+  ['/recursos/1045/historial', 'Historial del colaborador'],
 ] as const
 
 function setRoles(role: unknown) {
@@ -112,6 +116,13 @@ describe('App routes', () => {
       .not.toBeInTheDocument()
   })
 
+  it('lets Customer Success open a linkable history route under Recursos', () => {
+    renderAtPath('customer-success', '/recursos/1045/historial')
+
+    expect(screen.getByRole('heading', { name: 'Historial del colaborador' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Recursos' })).toHaveAttribute('aria-current', 'page')
+  })
+
   it('redirects the root route to resources', () => {
     renderAtPath('guest', '/')
 
@@ -141,6 +152,7 @@ describe('App routes', () => {
     ['npd-leader', '/tablero'],
     ['npd-leader', '/auditoria'],
     ['npd-leader', '/auditoria/1045'],
+    ['guest', '/recursos/1045/historial'],
   ] as const)('denies direct access for %s at %s', (role, path) => {
     renderAtPath(role, path)
 
