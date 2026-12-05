@@ -58,7 +58,7 @@ describe('RemoveFromProjectModal', () => {
     submit()
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved))
-    expect(terminateResource).toHaveBeenCalledWith(7, { version: 4, date: '2026-12-04', reasonId: 2 })
+    expect(terminateResource).toHaveBeenCalledWith(7, { version: 4, termination: { date: '2026-12-04', reasonId: 2 } })
   })
 
   it('shows field errors returned by the backend', async () => {

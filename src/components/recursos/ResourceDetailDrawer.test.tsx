@@ -351,7 +351,7 @@ describe('ResourceDetailDrawer', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Quitar del proyecto' }).at(-1) as HTMLElement)
 
     await waitFor(() => expect(onResourceRemoved).toHaveBeenCalledWith(removed))
-    expect(terminateResource).toHaveBeenCalledWith(7, { version: 1, date: '2026-12-04', reasonId: 2 })
+    expect(terminateResource).toHaveBeenCalledWith(7, { version: 1, termination: { date: '2026-12-04', reasonId: 2 } })
     expect(replaceResource).toHaveBeenCalledWith(removed)
   })
 
@@ -454,6 +454,26 @@ describe('ResourceDetailDrawer', () => {
     const changeLine = document.querySelector('.resource-detail-drawer__last-change p')
     expect(changeLine?.textContent?.replace(/\s+/g, ' ')).toMatch(/maria\.perez cambió Fecha final de 30 sep 2026 a 31 oct 2026 · \d{2} oct 2026, \d{2}:\d{2}\./)
     expect(screen.getByText('Fecha final', { selector: 'strong' })).toBeInTheDocument()
+  })
+
+  it.each(['Indefinido', '', '   ', 'no-es-fecha', '2026-99-99'])('does not crash when a changed date holds %j', (value) => {
+    mockedUseResourceDetail.mockReturnValue({
+      resource: detail,
+      lastChange: {
+        action: 'UPDATE',
+        actor: 'maria.perez',
+        occurredAt: '2026-10-02T15:14:00Z',
+        fields: [{ field: 'assignment.endDate', label: 'Fecha final', oldValue: '2026-09-30', newValue: value }],
+      },
+      lastChangeError: undefined,
+      loading: false,
+      error: undefined,
+      refetch: vi.fn(),
+    })
+    render(<ResourceDetailDrawer resource={resource} onClose={vi.fn()} onEdit={vi.fn()} />)
+
+    const changeLine = document.querySelector('.resource-detail-drawer__last-change p')
+    expect(changeLine?.textContent).toContain('de 30 sep 2026 a ')
   })
 
   it('renders a created resource change with empty previous values', () => {

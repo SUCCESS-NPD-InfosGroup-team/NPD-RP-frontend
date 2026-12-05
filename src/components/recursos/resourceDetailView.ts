@@ -11,7 +11,9 @@ function normalizeShortMonth(value: string): string {
 
 export function formatResourceDate(value: string | null | undefined): string {
   if (!value) return 'Sin fecha'
-  return normalizeShortMonth(RESOURCE_DATE_FORMATTER.format(new Date(`${value.slice(0, 10)}T00:00:00Z`)).replace('.', ''))
+  const date = new Date(`${value.slice(0, 10)}T00:00:00Z`)
+  if (Number.isNaN(date.getTime())) return 'Sin fecha'
+  return normalizeShortMonth(RESOURCE_DATE_FORMATTER.format(date).replace('.', ''))
 }
 
 export function formatResourceDateTime(value: string, timeZone?: string): string {

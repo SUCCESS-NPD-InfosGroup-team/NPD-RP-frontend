@@ -400,8 +400,10 @@ function LastChangeContent({
 }
 
 function formatLastChangeValue(field: string, value: string | null): string {
-  if (value === null) return '—'
-  return field.toLowerCase().includes('date') ? formatResourceDate(value) : value
+  if (value === null || value.trim() === '') return '—'
+  // «Indefinido» (or any other non-date text) must not reach the date formatter: it throws RangeError
+  const isDate = field.toLowerCase().includes('date') && /^\d{4}-\d{2}-\d{2}/.test(value)
+  return isDate && !Number.isNaN(Date.parse(value.slice(0, 10))) ? formatResourceDate(value) : value
 }
 
 function getInitials(name: string): string {
