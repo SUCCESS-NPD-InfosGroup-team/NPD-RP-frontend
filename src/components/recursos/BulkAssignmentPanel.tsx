@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, Search } from 'lucide-react'
+import { ArrowRight, Search, X } from 'lucide-react'
 import { getProjectsApi } from '../../services/projects'
 import type { Client, ClientProject, Project } from '../../services/projects.types'
 import type { BulkAssignmentResponse } from '../../services/bulkAssignment.types'
 import { formatShortDate } from '../../utils/dates'
-import { useBulkAssign, type BulkAssignProject } from '../../hooks/useBulkAssign'
+import { isAlreadyInProject, useBulkAssign, type BulkAssignProject } from '../../hooks/useBulkAssign'
 import { isMoveToProject } from './bulkAssignmentView'
 import { BulkAssignmentDataStep } from './BulkAssignmentDataStep'
 import { NewProjectModal } from '../proyectos/NewProjectModal'
@@ -198,10 +198,24 @@ export function BulkAssignmentPanel({
     onClose()
   }
 
+  function hasAlreadyInProjectError(employeeId: number, projectId: number | undefined): boolean {
+    if (projectId === undefined || assignment.project?.id !== projectId) return false
+    return (assignment.errors.rows[employeeId] ?? []).some((error) =>
+      error.field === 'employeeId' && error.code === 'ALREADY_IN_PROJECT')
+  }
+
   if (!open) return null
 
   const isProjectStep = assignment.step === 'project'
   const visibleProjectCount = groups.reduce((count, group) => count + group.projects.length, 0)
+  const targetProject = isProjectStep ? selectedProject : assignment.project
+  const alreadyAssignedIds = new Set(assignment.selectedPeople
+    .filter((person) => isAlreadyInProject(person, targetProject)
+      || hasAlreadyInProjectError(person.employeeId, targetProject?.id))
+    .map((person) => person.employeeId))
+  const assignmentCount = assignment.selectedCount - alreadyAssignedIds.size
+  const allSelectedAlreadyAssigned = assignment.selectedCount > 0
+    && alreadyAssignedIds.size === assignment.selectedCount
   const movedCount = assignment.selectedPeople.filter((person) => isMoveToProject(person, assignment.project)).length
 
   return (
@@ -251,7 +265,16 @@ export function BulkAssignmentPanel({
               <div className="bulk-assignment-panel__people">
                 <strong>Colaboradores ({assignment.selectedCount})</strong>
                 {assignment.selectedPeople.map((person) => (
-                  <span className="bulk-assignment-panel__person-chip" key={person.employeeId}>{person.name}</span>
+                  <span className="bulk-assignment-panel__person-chip" key={person.employeeId}>
+                    {person.name}
+                    <button
+                      type="button"
+                      aria-label={`Quitar a ${person.name} de la selección`}
+                      onClick={() => assignment.removeSelectedPeople([person.employeeId])}
+                    >
+                      <X aria-hidden="true" size={12} />
+                    </button>
+                  </span>
                 ))}
               </div>
 
@@ -302,9 +325,23 @@ export function BulkAssignmentPanel({
                     {projects.map((project) => {
                       const projectId = Number(project.id)
                       const selected = selectedProject?.id === projectId
+                      const projectTarget: BulkAssignProject = {
+                        id: projectId,
+                        name: project.name,
+                        client: { id: Number(client.id), name: client.name },
+                        teamSize: project.teamSize,
+                        contractEndDate: project.contractEndDate,
+                      }
+                      const allPeopleAlreadyAssigned = assignment.selectedCount > 0
+                        && assignment.selectedPeople.every((person) => isAlreadyInProject(person, projectTarget)
+                          || hasAlreadyInProjectError(person.employeeId, projectTarget.id))
                       return (
                         <label
-                          className={`bulk-assignment-panel__project-option${selected ? ' is-selected' : ''}`}
+                          className={[
+                            'bulk-assignment-panel__project-option',
+                            selected ? 'is-selected' : '',
+                            allPeopleAlreadyAssigned ? 'is-unavailable' : '',
+                          ].filter(Boolean).join(' ')}
                           key={project.id}
                         >
                           <input
@@ -312,6 +349,7 @@ export function BulkAssignmentPanel({
                             name="bulk-assignment-project"
                             value={project.id}
                             checked={selected}
+                            disabled={allPeopleAlreadyAssigned}
                             onChange={() => chooseProject(client, project)}
                           />
                           <span>
@@ -361,11 +399,11 @@ export function BulkAssignmentPanel({
           <p aria-live="polite">
             {isProjectStep
               ? (selectedProject
-                ? `${assignment.selectedCount} a ${selectedProject.name}`
+                ? `${assignmentCount} a ${selectedProject.name}`
                 : `Elige un proyecto para ${assignment.selectedCount} colaborador${assignment.selectedCount === 1 ? '' : 'es'}`)
               : (
                 <>
-                  <strong>{assignment.selectedCount}</strong> a {assignment.project?.name ?? ''} ·{' '}
+                  <strong>{assignmentCount}</strong> a {assignment.project?.name ?? ''} ·{' '}
                   <strong>{movedCount}</strong> {movedCount === 1 ? 'cambia de proyecto' : 'cambian de proyecto'}
                 </>
               )}
@@ -376,7 +414,7 @@ export function BulkAssignmentPanel({
               <Button
                 icon={<ArrowRight aria-hidden="true" />}
                 onClick={continueToAssignment}
-                disabled={!selectedProject}
+                disabled={!selectedProject || assignment.selectedCount === 0 || allSelectedAlreadyAssigned}
               >
                 Siguiente
               </Button>
@@ -386,10 +424,10 @@ export function BulkAssignmentPanel({
               <Button variant="secondary" onClick={assignment.backToProjectStep}>Atrás</Button>
               <Button
                 icon={<img src={assignmentCheckIcon} alt="" aria-hidden="true" />}
-                disabled={assignment.isSubmitting || assignment.selectedCount === 0}
+                disabled={assignment.isSubmitting || assignmentCount === 0 || alreadyAssignedIds.size > 0}
                 onClick={() => void handleAssign()}
               >
-                {assignment.isSubmitting ? 'Asignando…' : `Asignar ${assignment.selectedCount}`}
+                {assignment.isSubmitting ? 'Asignando…' : `Asignar ${assignmentCount}`}
               </Button>
             </div>
           )}

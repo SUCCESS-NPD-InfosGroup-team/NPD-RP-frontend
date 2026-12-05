@@ -111,11 +111,13 @@ function Harness({
   onClose = vi.fn(),
   onAssigned,
   withPreviousProject = false,
+  withUnassignedPerson = false,
 }: {
   open?: boolean
   onClose?: () => void
   onAssigned?: (result: BulkAssignmentResponse) => void
   withPreviousProject?: boolean
+  withUnassignedPerson?: boolean
 }) {
   const assignment = useBulkAssign()
   const { togglePerson } = assignment
@@ -135,7 +137,20 @@ function Harness({
           }
         : {}),
     })
-  }, [togglePerson, withPreviousProject])
+    if (withUnassignedPerson) {
+      togglePerson({
+        employeeId: 744,
+        employeeNumber: '1092',
+        name: 'Jorge Castillo',
+        statusCode: 'ACTIVO',
+        version: 2,
+        leaderId: 755,
+        currentProjectId: null,
+        currentClientName: null,
+        currentProjectName: null,
+      })
+    }
+  }, [togglePerson, withPreviousProject, withUnassignedPerson])
   return <BulkAssignmentPanel open={open} assignment={assignment} onClose={onClose} onAssigned={onAssigned} />
 }
 
@@ -211,6 +226,43 @@ describe('BulkAssignmentPanel · project step', () => {
     await screen.findByRole('region', { name: 'Datos de la asignación' })
     expect(screen.getByRole('dialog').querySelector('.bulk-assignment-panel__footer p')?.textContent)
       .toContain('1 a Copa Airlines - Comercial · 1 cambia de proyecto')
+  })
+
+  it('disables a project when every selected person already belongs to it', async () => {
+    render(<Harness withPreviousProject />)
+    await screen.findByText('Programa de automatización (DEYEL)')
+
+    const projectOption = screen.getByRole('radio', { name: /Programa de automatización/ })
+    expect(projectOption).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar a Ana Torres de la selección' }))
+
+    expect(screen.getByText('Colaboradores (0)')).toBeInTheDocument()
+    expect(projectOption).toBeEnabled()
+  })
+
+  it('marks an already-assigned row, excludes it from the summary, and allows removing it', async () => {
+    render(<Harness withPreviousProject withUnassignedPerson />)
+    await screen.findByText('Programa de automatización (DEYEL)')
+
+    fireEvent.click(screen.getByRole('radio', { name: /Programa de automatización/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+
+    expect(await screen.findByText('La persona ya pertenece a este proyecto.')).toBeInTheDocument()
+    expect(screen.getByRole('dialog').querySelector('.bulk-assignment-panel__footer p'))
+      .toHaveTextContent('1 a Programa de automatización (DEYEL) · 0 cambian de proyecto')
+    expect(screen.getByRole('button', { name: 'Asignar 1' })).toBeDisabled()
+    expect(assignMembers).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar a Ana Torres de la selección' }))
+
+    expect(screen.queryByText('La persona ya pertenece a este proyecto.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Asignar 1' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar 1' }))
+    await waitFor(() => expect(assignMembers).toHaveBeenCalledWith(41, {
+      members: [{ employeeId: 744, version: 2, leaderId: 755 }],
+    }))
   })
 
   it('shows loading and empty states, and reuses the loaded project cache when reopened', async () => {
@@ -313,6 +365,29 @@ describe('BulkAssignmentPanel · project step', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Corrige los campos marcados')
     expect(screen.getByText('Selecciona un líder NPD para esta persona o en los valores para todos.')).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('shows backend employeeId errors in the collaborator row', async () => {
+    assignMembers.mockRejectedValueOnce(new BulkAssignmentApiError(400, {
+      code: 'VALIDATION_FAILED',
+      errors: [{
+        field: 'employeeId',
+        code: 'TERMINATED',
+        message: 'Validation failed.',
+        employeeId: 890,
+        index: 0,
+      }],
+    }))
+    render(<Harness />)
+    await screen.findByText('Programa de automatización (DEYEL)')
+
+    fireEvent.click(screen.getByRole('radio', { name: /Programa de automatización/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+    await screen.findByRole('region', { name: 'Datos de la asignación' })
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar 1' }))
+
+    expect(await screen.findByText('No se puede asignar una persona en Baja.')).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /Ana Torres/ })).toHaveClass('has-employee-error')
   })
 
   it('offers retry for a network failure and completes the same assignment', async () => {

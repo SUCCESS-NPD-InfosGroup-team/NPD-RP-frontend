@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { BulkAssignRow, useBulkAssign } from '../../hooks/useBulkAssign'
+import { isAlreadyInProject, type BulkAssignRow, useBulkAssign } from '../../hooks/useBulkAssign'
 import { getResourcesApi } from '../../services/resources'
 import type { CatalogItem, Catalogs } from '../../services/resources.types'
 import { formatDateInput, formatShortDate, fromIsoDate, todayIso, toIsoDate } from '../../utils/dates'
@@ -397,13 +397,34 @@ export function BulkAssignmentDataStep({ assignment }: Readonly<BulkAssignmentDa
                 const source = person && isMoveToProject(person, project)
                   ? `Sale de ${person.currentClientName ?? 'No especificado'} · ${person.currentProjectName ?? 'Proyecto no especificado'}`
                   : undefined
+                const alreadyInProject = person && isAlreadyInProject(person, project)
+                const employeeError = assignment.errors.rows[row.employeeId]?.find((error) => error.field === 'employeeId')
+                const employeeErrorMessage = alreadyInProject
+                  ? 'La persona ya pertenece a este proyecto.'
+                  : employeeError?.message
+                const canRemoveFromAssignment = alreadyInProject || employeeError?.code === 'ALREADY_IN_PROJECT'
                 const conflict = conflictsByEmployeeId.get(row.employeeId)
                 const versionError = errorFor(assignment, 'version', row.employeeId)
                 return (
-                  <tr className={`${conflict ? 'is-conflict' : ''}${source ? ' has-source' : ''}`.trim() || undefined} key={row.employeeId}>
+                  <tr className={`${conflict ? 'is-conflict' : ''}${source ? ' has-source' : ''}${employeeErrorMessage ? ' has-employee-error' : ''}`.trim() || undefined} key={row.employeeId}>
                     <th scope="row">
                       <strong>{row.name}</strong>
                       <small>#{row.employeeNumber}</small>
+                      {employeeErrorMessage && (
+                        <small className="bulk-assignment-data__field-error" role="alert">
+                          {employeeErrorMessage}
+                        </small>
+                      )}
+                      {canRemoveFromAssignment && (
+                        <Button
+                          variant="ghost"
+                          className="bulk-assignment-data__row-remove"
+                          aria-label={`Quitar a ${row.name} de la selección`}
+                          onClick={() => assignment.removeAssignmentPerson(row.employeeId)}
+                        >
+                          Quitar de la selección
+                        </Button>
+                      )}
                       {row.version === undefined && (
                         <small className="bulk-assignment-data__field-error" role="alert">
                           {versionError ?? 'Falta la versión del recurso. Recarga el roster antes de asignarlo.'}

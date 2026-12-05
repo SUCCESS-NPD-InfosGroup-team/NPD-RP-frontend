@@ -40,6 +40,17 @@ export interface BulkAssignProject {
   contractEndDate: string | null
 }
 
+export function isAlreadyInProject(
+  person: BulkAssignResource,
+  project: BulkAssignProject | null | undefined,
+): boolean {
+  if (!project) return false
+  if (person.currentProjectId !== undefined) {
+    return person.currentProjectId !== null && person.currentProjectId === project.id
+  }
+  return person.currentProjectName === project.name && person.currentClientName === project.client.name
+}
+
 export interface BulkAssignRow {
   employeeId: number
   employeeNumber: string
@@ -292,6 +303,23 @@ export function useBulkAssign({
     resetAssignment()
   }, [resetAssignment, updateSelection])
 
+  const removeAssignmentPerson = useCallback((employeeId: number) => {
+    updateSelection((current) => {
+      const next = new Map(current)
+      next.delete(employeeId)
+      return next
+    })
+    setRows((current) => current.filter((row) => row.employeeId !== employeeId))
+    setErrors((current) => {
+      const nextRows = { ...current.rows }
+      delete nextRows[employeeId]
+      return { ...current, rows: nextRows }
+    })
+    setConflicts((current) => current.filter((conflict) => conflict.employeeId !== employeeId))
+    setSubmitError(undefined)
+    setResult(undefined)
+  }, [updateSelection])
+
   const chooseProject = useCallback((target: BulkAssignProject) => {
     setProject(target)
     setRows(rowsFor([...selectionRef.current.values()]))
@@ -393,6 +421,27 @@ export function useBulkAssign({
     }
     if (selectedPeople.length === 0) {
       setSubmitError({ code: 'MEMBERS_REQUIRED', message: 'Selecciona al menos un colaborador.' })
+      return undefined
+    }
+
+    const alreadyAssigned = selectedPeople.filter((person) => isAlreadyInProject(person, project))
+    if (alreadyAssigned.length) {
+      setErrors((current) => ({
+        ...current,
+        rows: {
+          ...current.rows,
+          ...Object.fromEntries(alreadyAssigned.map((person) => [person.employeeId, [{
+            field: 'employeeId',
+            code: 'ALREADY_IN_PROJECT',
+            message: VALIDATION_MESSAGES['employeeId:ALREADY_IN_PROJECT'],
+            employeeId: person.employeeId,
+          }]])),
+        },
+      }))
+      setSubmitError({
+        code: 'ALREADY_IN_PROJECT',
+        message: 'Quita de la selección a las personas que ya pertenecen a este proyecto.',
+      })
       return undefined
     }
 
@@ -525,6 +574,7 @@ export function useBulkAssign({
     toggleGroup,
     clearSelection,
     removeSelectedPeople,
+    removeAssignmentPerson,
     chooseProject,
     backToProjectStep,
     setDefaults,

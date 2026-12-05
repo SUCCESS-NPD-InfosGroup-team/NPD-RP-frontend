@@ -133,11 +133,32 @@
 }
 
 .bulk-assignment-panel__person-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 3px var(--space-2);
   border-radius: var(--radius-pill);
   background: var(--surface-chip-neutral);
   color: var(--text-secondary);
   font-weight: 600;
+}
+
+.bulk-assignment-panel__person-chip button {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.bulk-assignment-panel__person-chip button:focus-visible {
+  outline: var(--focus-width) solid var(--brand-orange-deep);
+  outline-offset: var(--focus-offset);
 }
 
 .bulk-assignment-panel__project-toolbar {
@@ -216,6 +237,12 @@
 .bulk-assignment-panel__project-option.is-selected {
   border-color: var(--brand-orange-deep);
   background: var(--brand-orange-tint);
+}
+
+.bulk-assignment-panel__project-option.is-unavailable {
+  color: var(--text-secondary);
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .bulk-assignment-panel__project-option input {
@@ -560,6 +587,18 @@
 .bulk-assignment-data__table-wrap tbody tr.has-source th,
 .bulk-assignment-data__table-wrap tbody tr.has-source td {
   height: 52px;
+}
+
+.bulk-assignment-data__table-wrap tbody tr.has-employee-error {
+  background: var(--state-danger-tint);
+}
+
+.bulk-assignment-data__row-remove {
+  width: fit-content;
+  min-height: 22px;
+  padding: 0;
+  color: var(--state-danger);
+  font-size: 11px;
 }
 
 .bulk-assignment-data__table-wrap tbody th .bulk-assignment-data__source {
