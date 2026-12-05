@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiRequestError } from '../../services/projects.types'
 import type {
@@ -182,15 +182,36 @@ const resource = {
   },
 }
 
+const resourceRow = {
+  id: '7',
+  nEmpleado: '#1045',
+  nombre: 'Ana Torres',
+  rol: 'QA Funcional',
+  cliente: 'Caja de Ahorros',
+  proyecto: 'Banca en línea',
+  liderNPD: 'Ricardo Him',
+  nivel: 'N3',
+  estado: 'Activo',
+  fechaInicio: '2026-01-01',
+  fechaFin: '2026-12-31',
+}
+
 const listTimeline = vi.fn()
 const getTimelineSummary = vi.fn()
 const refetchResource = vi.fn()
 
+function ReturnedResource() {
+  const { state } = useLocation()
+  const selectedResourceId = (state as { resource?: { id?: string } } | null)?.resource?.id
+  return <output data-testid="returned-resource-id">{selectedResourceId}</output>
+}
+
 function renderPage(path = '/recursos/7/historial') {
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[{ pathname: path, state: { resource: resourceRow } }]}>
       <Routes>
         <Route path="/recursos/:resourceId/historial" element={<CollaboratorTimelinePage />} />
+        <Route path="/recursos" element={<ReturnedResource />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -229,7 +250,10 @@ describe('CollaboratorTimelinePage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Historial · Ana Torres' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Registrar entrada' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Ana Torres #1045' })).toHaveAttribute('href', '/recursos')
     expect(screen.getByText('#1045 · QA Funcional · Nivel 3 · Caja de Ahorros · líder Ricardo Him')).toBeInTheDocument()
+    expect(screen.getByLabelText('Desde')).toHaveValue('04/11/2024')
+    expect(screen.getByLabelText('Hasta')).toHaveValue('07/10/2026')
     expect(screen.getByRole('heading', { name: '2026' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '2025' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '2024' })).toBeInTheDocument()
@@ -242,9 +266,17 @@ describe('CollaboratorTimelinePage', () => {
     expect(screen.getAllByText('Severidad')).toHaveLength(2)
     expect(screen.getByText('Leve')).toBeInTheDocument()
     expect(screen.getByText('Alta')).toBeInTheDocument()
-    expect(screen.getAllByText(/Rol QA Funcional/)).toHaveLength(2)
+    expect(screen.getByText('Rol QA Funcional → QA Automation · Nivel 2 → Nivel 3 · Caja de Ahorros · Banca en línea')).toBeInTheDocument()
     expect(screen.getAllByText(/Registrado por ricardo.him/)).toHaveLength(4)
-    expect(screen.getByText(/Automático al guardar el registro · cambio de system/)).toBeInTheDocument()
+    const initialRoleCard = screen.getByRole('button', { name: 'Ver detalle: Rol inicial' })
+    expect(within(initialRoleCard).getByText('Rol')).toBeInTheDocument()
+    expect(within(initialRoleCard).getByText('QA Funcional')).toBeInTheDocument()
+    expect(within(initialRoleCard).getByText('Nivel')).toBeInTheDocument()
+    expect(within(initialRoleCard).getByText('Nivel 2')).toBeInTheDocument()
+    expect(within(initialRoleCard).getByText('rol inicial al contratar')).toBeInTheDocument()
+    expect(within(initialRoleCard).getByText(
+      'Automático al guardar el registro · cambio de sistema, 04 nov 2024 · no se puede editar',
+    )).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Ver detalle: Evaluación adicional' }))
     expect(screen.getByRole('button', { name: 'Ver detalle: Evaluación adicional' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('heading', { name: 'Resumen' })).toBeInTheDocument()
@@ -268,6 +300,15 @@ describe('CollaboratorTimelinePage', () => {
     },
   )
 
+  it('returns to the selected resource detail from the breadcrumb', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Historial · Ana Torres' })
+
+    fireEvent.click(screen.getByRole('link', { name: 'Ana Torres #1045' }))
+
+    expect(screen.getByTestId('returned-resource-id')).toHaveTextContent('7')
+  })
+
   it('combines type and range filters, resets pagination, and requests subsequent pages', async () => {
     const secondPage: TimelinePage = {
       ...timelineResponse,
@@ -283,8 +324,8 @@ describe('CollaboratorTimelinePage', () => {
       .getByRole('button', { name: /Incidente/ }))
     await waitFor(() => expect(listTimeline).toHaveBeenLastCalledWith('7', { type: 'INCIDENT', from: undefined, to: undefined }, 1))
 
-    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-01-01' } })
-    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-06-30' } })
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '01/01/2026' } })
+    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '30/06/2026' } })
     await waitFor(() => expect(listTimeline).toHaveBeenLastCalledWith(
       '7',
       { type: 'INCIDENT', from: '2026-01-01', to: '2026-06-30' },
@@ -306,11 +347,44 @@ describe('CollaboratorTimelinePage', () => {
     await waitFor(() => expect(listTimeline).toHaveBeenCalledOnce())
     const callsBeforeFilter = listTimeline.mock.calls.length
 
-    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2027-01-01' } })
-    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-01-01' } })
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '01/01/2027' } })
+    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '01/01/2026' } })
 
     expect(await screen.findByRole('alert')).toHaveTextContent('La fecha «Hasta» no puede ser anterior a «Desde».')
     await waitFor(() => expect(listTimeline).toHaveBeenCalledTimes(callsBeforeFilter + 1))
+  })
+
+  it('rejects incomplete dates without sending them as filters', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Historial · Ana Torres' })
+    await waitFor(() => expect(listTimeline).toHaveBeenCalledOnce())
+    const callsBeforeFilter = listTimeline.mock.calls.length
+
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '12/03/20' } })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ingresa una fecha válida en formato dd/mm/aaaa.')
+    expect(listTimeline).toHaveBeenCalledTimes(callsBeforeFilter)
+  })
+
+  it('shows the probation warning, empty-evaluation guidance, and initial current-role label', async () => {
+    getTimelineSummary.mockResolvedValue({
+      ...summary,
+      probationEvaluation: { ...summary.probationEvaluation, done: false },
+      lastEvaluation: null,
+      currentRole: {
+        role: 'QA Funcional',
+        level: 2,
+        since: '2024-11-04',
+        previousRole: null,
+        previousLevel: null,
+      },
+    })
+    renderPage()
+
+    const pending = await screen.findByText('Pendiente · obligatoria')
+    expect(pending).toHaveClass('is-warning')
+    expect(screen.getByText('Después de la probatoria, las evaluaciones son opcionales')).toBeInTheDocument()
+    expect(screen.getByText('Desde 04 nov 2024 · rol inicial')).toBeInTheDocument()
   })
 
   it('distinguishes an empty history from a filter with no results', async () => {

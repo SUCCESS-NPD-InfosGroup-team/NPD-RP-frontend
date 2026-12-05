@@ -136,7 +136,7 @@ export function ResourceDetailDrawer({
             <Button
               variant="secondary"
               icon={<ClockIcon />}
-              onClick={() => navigate(`/recursos/${resource.id}/historial`)}
+              onClick={() => navigate(`/recursos/${resource.id}/historial`, { state: { resource } })}
             >
               Historial
             </Button>

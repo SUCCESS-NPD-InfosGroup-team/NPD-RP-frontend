@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import {
   ClipboardCheck,
   LockKeyhole,
@@ -21,6 +21,7 @@ import type {
   TimelineFilters,
   TimelineSummary,
 } from '../../services/history.types'
+import { formatDateInput, fromIsoDate, toIsoDate } from '../../utils/dates'
 import './CollaboratorTimelinePage.css'
 
 const typeFilters: ReadonlyArray<{
@@ -37,25 +38,29 @@ const typeFilters: ReadonlyArray<{
 
 export function CollaboratorTimelinePage() {
   const { resourceId } = useParams()
+  const { state } = useLocation()
   const { hasRole } = useAuth()
   const { resource, loading: resourceLoading, error: resourceError, refetch: refetchResource } =
     useResourceDetail(resourceId ?? null)
   const [selectedType, setSelectedType] = useState<TimelineEntryType>()
-  const [fromDate, setFromDate] = useState<string | null>(null)
-  const [toDate, setToDate] = useState<string | null>(null)
+  const [fromDateInput, setFromDateInput] = useState<string | null>(null)
+  const [toDateInput, setToDateInput] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const [selectedEntryId, setSelectedEntryId] = useState<number | null>(null)
 
+  const fromDate = fromDateInput ? toIsoDate(fromDateInput) : undefined
+  const toDate = toDateInput ? toIsoDate(toDateInput) : undefined
   const filters = useMemo<TimelineFilters>(() => ({
     type: selectedType,
-    from: fromDate || undefined,
-    to: toDate || undefined,
+    from: fromDate,
+    to: toDate,
   }), [fromDate, selectedType, toDate])
 
-  const displayFrom = fromDate ?? ''
-  const displayTo = toDate ?? ''
-  const rangeIsValid = !displayFrom || !displayTo || displayFrom <= displayTo
-  const dateError = rangeIsValid ? '' : 'La fecha «Hasta» no puede ser anterior a «Desde».'
+  const hasInvalidDate = Boolean((fromDateInput && !fromDate) || (toDateInput && !toDate))
+  const rangeIsValid = !hasInvalidDate && (!fromDate || !toDate || fromDate <= toDate)
+  const dateError = hasInvalidDate
+    ? 'Ingresa una fecha válida en formato dd/mm/aaaa.'
+    : rangeIsValid ? '' : 'La fecha «Hasta» no puede ser anterior a «Desde».'
   const {
     timeline,
     timelineLoading,
@@ -67,8 +72,8 @@ export function CollaboratorTimelinePage() {
     refetchSummary,
   } = useCollaboratorTimeline(resourceId ?? null, filters, page, rangeIsValid)
 
-  const fromValue = fromDate ?? timeline?.range.from ?? ''
-  const toValue = toDate ?? timeline?.range.to ?? ''
+  const fromValue = fromDateInput ?? (timeline?.range.from ? fromIsoDate(timeline.range.from) : '')
+  const toValue = toDateInput ?? (timeline?.range.to ? fromIsoDate(timeline.range.to) : '')
   const canRetryResource = Boolean(resourceError)
 
   function changeType(type: TimelineEntryType | undefined): void {
@@ -78,12 +83,12 @@ export function CollaboratorTimelinePage() {
 
   function changeFrom(value: string): void {
     setPage(1)
-    setFromDate(value)
+    setFromDateInput(formatDateInput(value))
   }
 
   function changeTo(value: string): void {
     setPage(1)
-    setToDate(value)
+    setToDateInput(formatDateInput(value))
   }
 
   const resourceName = resource?.name ?? `Recurso #${resourceId ?? ''}`
@@ -105,7 +110,7 @@ export function CollaboratorTimelinePage() {
       <nav className="collaborator-timeline-page__breadcrumb" aria-label="Migas de pan">
         <Link to="/recursos">Recursos</Link>
         <span aria-hidden="true">›</span>
-        <span>{resource ? `${resource.name} #${employeeNumber}` : resourceName}</span>
+        <Link to="/recursos" state={state}>{resource ? `${resource.name} #${employeeNumber}` : resourceName}</Link>
         <span aria-hidden="true">›</span>
         <span aria-current="page">Historial</span>
       </nav>
@@ -155,7 +160,11 @@ export function CollaboratorTimelinePage() {
             <label className="collaborator-timeline-page__date-field">
               <span>Desde</span>
               <input
-                type="date"
+                type="text"
+                inputMode="numeric"
+                placeholder="dd/mm/aaaa"
+                maxLength={10}
+                autoComplete="off"
                 aria-label="Desde"
                 value={fromValue}
                 onChange={(event) => changeFrom(event.target.value)}
@@ -164,7 +173,11 @@ export function CollaboratorTimelinePage() {
             <label className="collaborator-timeline-page__date-field">
               <span>Hasta</span>
               <input
-                type="date"
+                type="text"
+                inputMode="numeric"
+                placeholder="dd/mm/aaaa"
+                maxLength={10}
+                autoComplete="off"
                 aria-label="Hasta"
                 value={toValue}
                 onChange={(event) => changeTo(event.target.value)}
@@ -296,8 +309,8 @@ function TimelineCard({
         <div className="collaborator-timeline-page__logged">
           {entry.type === 'ROLE_CHANGE' ? <LockKeyhole aria-hidden="true" /> : <PencilLine aria-hidden="true" />}
           <span>{entry.type === 'ROLE_CHANGE'
-            ? `Automático al guardar el registro · cambio de ${entry.loggedBy}`
-            : `Registrado por ${entry.loggedBy}`} · {formatShortDate(entry.loggedAt.slice(0, 10))}</span>
+            ? `Automático al guardar el registro · cambio de ${entry.loggedBy === 'system' ? 'sistema' : entry.loggedBy}, ${formatShortDate(entry.loggedAt.slice(0, 10))} · no se puede editar`
+            : `Registrado por ${entry.loggedBy} · ${formatShortDate(entry.loggedAt.slice(0, 10))}`}</span>
         </div>
       </button>
     </article>
@@ -324,18 +337,27 @@ function EntryDetails({ entry }: Readonly<{ entry: TimelineEntry }>) {
   }
   if (entry.type === 'ROLE_CHANGE' && entry.roleChange) {
     const change = entry.roleChange
-    const details = [
-      change.initial
-        ? `Rol ${change.newRole ?? '—'}`
-        : change.previousRole !== change.newRole
-          ? `Rol ${change.previousRole ?? '—'} → ${change.newRole ?? '—'}`
-          : change.newRole,
-      change.initial
-        ? `Nivel ${change.newLevel ?? '—'}`
-        : `Nivel ${change.previousLevel ?? '—'} → Nivel ${change.newLevel ?? '—'}`,
-      [change.client, change.project].filter(Boolean).join(' · '),
-    ].filter(Boolean)
+    if (change.initial) {
+      const context = [change.client, change.project, 'rol inicial al contratar'].filter(Boolean).join(' · ')
+      return (
+        <>
+          <div className="collaborator-timeline-page__role-initial-details">
+            <div><span>Rol</span><strong>{change.newRole ?? '—'}</strong></div>
+            <div><span>Nivel</span><strong>Nivel {change.newLevel ?? '—'}</strong></div>
+          </div>
+          <p className="collaborator-timeline-page__role-details">{context}</p>
+        </>
+      )
+    }
 
+    const details = [
+      change.previousRole !== change.newRole
+        ? `Rol ${change.previousRole ?? '—'} → ${change.newRole ?? '—'}`
+        : change.newRole,
+      `Nivel ${change.previousLevel ?? '—'} → Nivel ${change.newLevel ?? '—'}`,
+      change.client,
+      change.project,
+    ].filter(Boolean)
     return <p className="collaborator-timeline-page__role-details">{details.join(' · ')}</p>
   }
   return null
@@ -370,6 +392,7 @@ function SummaryPanel({
               value={summary.probationEvaluation.done
                 ? `Hecha · ${summary.probationEvaluation.talentReview.name}`
                 : 'Pendiente · obligatoria'}
+              valueTone={summary.probationEvaluation.done ? undefined : 'warning'}
               detail={summary.probationEvaluation.done
                 ? `${formatShortDate(summary.probationEvaluation.date)} · obligatoria, a los 3 meses`
                 : summary.probationEvaluation.dueDate
@@ -383,7 +406,7 @@ function SummaryPanel({
                 : 'Sin evaluaciones'}
               detail={summary.lastEvaluation
                 ? `${formatShortDate(summary.lastEvaluation.date)} · ${evaluationKindLabel(summary.lastEvaluation.kind)}`
-                : undefined}
+                : 'Después de la probatoria, las evaluaciones son opcionales'}
             />
             {summary.evaluations.total > 0 && (
               <SummaryItem
@@ -413,7 +436,7 @@ function SummaryPanel({
               label="Rol actual"
               value={`${summary.currentRole.role ?? '—'} · Nivel ${summary.currentRole.level ?? '—'}`}
               detail={summary.currentRole.since
-                ? `Desde ${formatShortDate(summary.currentRole.since)}${summary.currentRole.previousLevel !== null ? ` · antes Nivel ${summary.currentRole.previousLevel}` : ''}${summary.currentRole.previousRole && summary.currentRole.previousRole !== summary.currentRole.role ? ` · antes ${summary.currentRole.previousRole}` : ''}`
+                ? `Desde ${formatShortDate(summary.currentRole.since)}${summary.currentRole.previousRole === null && summary.currentRole.previousLevel === null ? ' · rol inicial' : ''}${summary.currentRole.previousLevel !== null ? ` · antes Nivel ${summary.currentRole.previousLevel}` : ''}${summary.currentRole.previousRole && summary.currentRole.previousRole !== summary.currentRole.role ? ` · antes ${summary.currentRole.previousRole}` : ''}`
                 : undefined}
             />
           </dl>
@@ -431,11 +454,12 @@ function SummaryItem({
   label,
   value,
   detail,
-}: Readonly<{ label: string; value: string; detail?: string }>) {
+  valueTone,
+}: Readonly<{ label: string; value: string; detail?: string; valueTone?: 'warning' }>) {
   return (
     <div className="collaborator-timeline-page__summary-item">
       <dt>{label}</dt>
-      <dd>{value}</dd>
+      <dd className={valueTone ? `is-${valueTone}` : undefined}>{value}</dd>
       {detail && <dd className="collaborator-timeline-page__summary-detail">{detail}</dd>}
     </div>
   )
