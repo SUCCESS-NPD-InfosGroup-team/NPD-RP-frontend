@@ -124,12 +124,12 @@ describe('resourcesApi', () => {
 
   it('posts the termination of a resource and reads the termination reasons', async () => {
     mockedApiFetch.mockResolvedValueOnce(new Response(JSON.stringify({ id: 1045, version: 8 })))
-    await expect(resourcesApi.terminateResource(1045, { version: 7, date: '2026-12-04', reasonId: 2 }))
+    await expect(resourcesApi.terminateResource(1045, { version: 7, termination: { date: '2026-12-04', reasonId: 2 } }))
       .resolves.toMatchObject({ version: 8 })
     expect(mockedApiFetch).toHaveBeenCalledWith(
       'planner',
       '/resources/1045/termination',
-      expect.objectContaining({ method: 'POST', body: '{"version":7,"date":"2026-12-04","reasonId":2}' }),
+      expect.objectContaining({ method: 'POST', body: '{"version":7,"termination":{"date":"2026-12-04","reasonId":2}}' }),
     )
 
     mockedApiFetch.mockResolvedValueOnce(new Response(JSON.stringify({ items: [{ id: 2, name: 'Renuncia' }] })))

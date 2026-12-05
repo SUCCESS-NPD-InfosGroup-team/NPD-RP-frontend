@@ -63,8 +63,7 @@ export function RemoveFromProjectModal({
       const api = await getResourcesApi()
       onSaved(await api.terminateResource(resource.id, {
         version: resource.version,
-        date,
-        reasonId: Number(reasonId),
+        termination: { date, reasonId: Number(reasonId) },
       }))
     } catch (cause) {
       if (cause instanceof ApiRequestError) {

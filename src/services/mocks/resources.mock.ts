@@ -165,7 +165,7 @@ export const resourcesMock = {
         updatedBy: resource.updatedBy,
       })
     }
-    const reason = find(catalogs.terminationReasons, input.reasonId)
+    const reason = find(catalogs.terminationReasons, input.termination.reasonId)
     if (!reason) {
       throw new ApiRequestError({
         status: 400,
@@ -179,7 +179,7 @@ export const resourcesMock = {
       status: catalogs.statuses.find((status) => status.code === 'BAJA') ?? resource.status,
       situation: { code: 'SIN_PROYECTO', label: 'Sin proyecto' },
       assignment: null,
-      termination: { date: input.date, reason },
+      termination: { date: input.termination.date, reason },
       version: resource.version + 1,
       updatedAt: new Date().toISOString(),
       updatedBy: 'mock',

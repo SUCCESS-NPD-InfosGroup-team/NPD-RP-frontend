@@ -29,7 +29,7 @@ describe('resourcesMock.terminateResource', () => {
 
   it('moves the resource to Baja without project and bumps the version', async () => {
     const resource = await createResource()
-    const saved = await resourcesMock.terminateResource(resource.id, { version: resource.version, date: '2026-12-04', reasonId: 1 })
+    const saved = await resourcesMock.terminateResource(resource.id, { version: resource.version, termination: { date: '2026-12-04', reasonId: 1 } })
 
     expect(saved).toMatchObject({
       status: { code: 'BAJA' },
@@ -43,11 +43,11 @@ describe('resourcesMock.terminateResource', () => {
   it('rejects unknown resources, stale versions and unknown reasons', async () => {
     const resource = await createResource()
 
-    await expect(resourcesMock.terminateResource(-1, { version: 0, date: '2026-12-04', reasonId: 1 }))
+    await expect(resourcesMock.terminateResource(-1, { version: 0, termination: { date: '2026-12-04', reasonId: 1 } }))
       .rejects.toMatchObject({ status: 404 })
-    await expect(resourcesMock.terminateResource(resource.id, { version: 99, date: '2026-12-04', reasonId: 1 }))
+    await expect(resourcesMock.terminateResource(resource.id, { version: 99, termination: { date: '2026-12-04', reasonId: 1 } }))
       .rejects.toMatchObject({ status: 409, code: 'CONCURRENT_MODIFICATION' })
-    await expect(resourcesMock.terminateResource(resource.id, { version: resource.version, date: '2026-12-04', reasonId: 99 }))
+    await expect(resourcesMock.terminateResource(resource.id, { version: resource.version, termination: { date: '2026-12-04', reasonId: 99 } }))
       .rejects.toBeInstanceOf(ApiRequestError)
   })
 })
