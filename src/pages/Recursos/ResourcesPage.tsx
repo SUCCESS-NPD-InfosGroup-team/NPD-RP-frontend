@@ -1235,6 +1235,10 @@ useEffect(() => {
             void fetchData();
           }}
           onExtensionNotPending={(message) => setAssignmentToast(message)}
+          onResourceRemoved={(removedResource) => {
+            setAssignmentToast(`${removedResource.name} fue quitado del proyecto.`);
+            void fetchData();
+          }}
         />
       )}
     </div>
