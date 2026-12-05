@@ -124,6 +124,28 @@ describe('useBulkAssign', () => {
     expect(result.current.submitError?.code).toBe('VALIDATION_FAILED')
   })
 
+  it('blocks a person already assigned to the selected project', async () => {
+    const { result } = renderHook(() => useBulkAssign({ assignMembers }))
+    act(() => {
+      result.current.togglePerson(person(890, {
+        currentProjectId: project.id,
+        currentProjectName: project.name,
+        currentClientName: project.client.name,
+      }))
+      result.current.chooseProject(project)
+    })
+
+    await act(async () => result.current.submit())
+
+    expect(assignMembers).not.toHaveBeenCalled()
+    expect(result.current.errors.rows[890]).toEqual([expect.objectContaining({
+      field: 'employeeId',
+      code: 'ALREADY_IN_PROJECT',
+      message: 'La persona ya pertenece a este proyecto.',
+    })])
+    expect(result.current.submitError?.code).toBe('ALREADY_IN_PROJECT')
+  })
+
   it('blocks submission when a selected resource has no version', async () => {
     const { result } = renderHook(() => useBulkAssign({ assignMembers }))
     act(() => result.current.togglePerson(person(890, { version: undefined })))
