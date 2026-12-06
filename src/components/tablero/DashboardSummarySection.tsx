@@ -7,7 +7,7 @@ export function DashboardSummarySection() {
   const { state, retry } = useDashboardSummary()
 
   if (state.status === 'loading') {
-    return <p className="dashboard-summary__message" role="status">Cargando Tablero…</p>
+    return <output className="dashboard-summary__message">Cargando Tablero…</output>
   }
 
   if (state.status === 'forbidden') {

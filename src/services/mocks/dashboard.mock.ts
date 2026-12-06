@@ -22,7 +22,7 @@ const summary: DashboardSummary = {
 }
 
 export const dashboardMock = {
-  async getSummary(): Promise<DashboardSummary> {
-    return summary
+  getSummary(): Promise<DashboardSummary> {
+    return Promise.resolve(summary)
   },
 }

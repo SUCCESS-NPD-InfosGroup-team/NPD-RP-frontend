@@ -6,8 +6,9 @@ interface DashboardCardsProps {
 
 export function DashboardCards({ indicators }: Readonly<DashboardCardsProps>) {
   const internalCount = indicators.internalClients.length
+  const internalLabel = internalCount === 1 ? 'interno' : 'internos'
   const internalSummary = internalCount > 0
-    ? ` · ${internalCount} interno${internalCount === 1 ? '' : 's'}: ${indicators.internalClients.join(', ')}`
+    ? ` · ${internalCount} ${internalLabel}: ${indicators.internalClients.join(', ')}`
     : ''
   const cards = [
     {
