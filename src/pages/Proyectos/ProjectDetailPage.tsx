@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Download, Pencil, Plus, RotateCcw, UserMinus, UserRoundPlus, UsersRound } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { canDo, canEdit } from '../../config/permissionMatrix'
 import { ProjectManagementActions } from '../../components/proyectos/ProjectManagementActions'
 import { RemoveMembersDialog, type RemovableProjectMember } from '../../components/proyectos/RemoveMembersDialog'
+import { BulkAssignmentPanel } from '../../components/recursos/BulkAssignmentPanel'
+import { useBulkAssign } from '../../hooks/useBulkAssign'
 import { useProjectDetail } from '../../hooks/useProjectDetail'
 import { BulkAssignmentApiError, bulkAssignmentApi } from '../../services/bulkAssignment.api'
+import type { BulkAssignmentResponse } from '../../services/bulkAssignment.types'
 import { projectDetailApi } from '../../services/projectDetail.api'
 import type { ProjectDetail, ProjectDetailMember } from '../../services/projectDetail.types'
 import { downloadExcel, spreadsheetFileName, type SpreadsheetRow } from '../../utils/spreadsheetExport'
@@ -36,9 +39,25 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
   const [reactivationError, setReactivationError] = useState('')
   const [removalMembers, setRemovalMembers] = useState<RemovableProjectMember[] | null>(null)
   const [reloadAfterRemovalFailure, setReloadAfterRemovalFailure] = useState(false)
+  const [assignmentOpen, setAssignmentOpen] = useState(false)
+  const [assignmentConfirmation, setAssignmentConfirmation] = useState('')
+  const assignment = useBulkAssign()
   const canManageProjects = canDo(roles, 'projects-create-edit')
   const canEditMembers = canEdit(roles, 'resource-editor')
   const canRemoveMembers = canDo(roles, 'projects-assign-collaborators') && project?.active === true
+  const canAddCollaborators = canDo(roles, 'projects-assign-collaborators') && project?.active === true
+  const fixedAssignmentProject = useMemo(() => project ? ({
+    id: project.id,
+    name: project.name,
+    client: project.client,
+    teamSize: project.teamSize,
+    contractEndDate: project.contractEndDate,
+  }) : undefined, [project])
+
+  function handleAssigned(result: BulkAssignmentResponse): void {
+    setAssignmentConfirmation(`Se agregaron ${result.assigned} colaboradores a ${result.project.name}.`)
+    void reload()
+  }
 
   async function confirmRemoval(): Promise<void> {
     if (!project || !removalMembers?.length) return
@@ -197,9 +216,18 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
               <button className="project-detail__button project-detail__button--register-collaborator" type="button" disabled title="Disponible próximamente">
                 <Plus aria-hidden="true" /> Registrar colaborador nuevo
               </button>
-              <button className="project-detail__button project-detail__button--primary project-detail__button--add-collaborators" type="button" disabled title="Disponible próximamente">
-                <UserRoundPlus aria-hidden="true" /> Agregar colaboradores
-              </button>
+              {canAddCollaborators && (
+                <button
+                  className="project-detail__button project-detail__button--primary project-detail__button--add-collaborators"
+                  type="button"
+                  onClick={() => {
+                    setAssignmentConfirmation('')
+                    setAssignmentOpen(true)
+                  }}
+                >
+                  <UserRoundPlus aria-hidden="true" /> Agregar colaboradores
+                </button>
+              )}
             </>
           )}
         </div>
@@ -207,6 +235,7 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
 
       {exportError && <p className="project-detail__export-error" role="alert">{exportError}</p>}
       {reactivationError && <p className="project-detail__export-error" role="alert">{reactivationError}</p>}
+      {assignmentConfirmation && <p role="status">{assignmentConfirmation}</p>}
 
       <section className="project-detail__summary" aria-label="Resumen del proyecto">
         <SummaryCard
@@ -240,7 +269,14 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
         </header>
 
         {empty ? (
-          <EmptyTeam project={project} />
+          <EmptyTeam
+            project={project}
+            canAddCollaborators={canAddCollaborators}
+            onAddCollaborators={() => {
+              setAssignmentConfirmation('')
+              setAssignmentOpen(true)
+            }}
+          />
         ) : (
           <TeamTable
             project={project}
@@ -256,6 +292,15 @@ function ProjectDetailContent({ projectId }: Readonly<{ projectId: string }>) {
           members={removalMembers}
           onClose={closeRemovalDialog}
           onConfirm={confirmRemoval}
+        />
+      )}
+      {assignmentOpen && (
+        <BulkAssignmentPanel
+          open={assignmentOpen}
+          assignment={assignment}
+          fixedProject={fixedAssignmentProject}
+          onClose={() => setAssignmentOpen(false)}
+          onAssigned={handleAssigned}
         />
       )}
     </section>
@@ -676,7 +721,15 @@ function AssignmentEnd({ member }: Readonly<{ member: ProjectDetailMember }>) {
   return <span className="project-detail__days--danger">{label}</span>
 }
 
-function EmptyTeam({ project }: Readonly<{ project: ProjectDetail }>) {
+function EmptyTeam({
+  project,
+  canAddCollaborators,
+  onAddCollaborators,
+}: Readonly<{
+  project: ProjectDetail
+  canAddCollaborators: boolean
+  onAddCollaborators: () => void
+}>) {
   return (
     <div className="project-detail__empty-team">
       <span className="project-detail__empty-icon"><UsersRound aria-hidden="true" /></span>
@@ -689,9 +742,15 @@ function EmptyTeam({ project }: Readonly<{ project: ProjectDetail }>) {
         <button className="project-detail__button project-detail__button--register-collaborator" type="button" disabled title="Disponible próximamente">
           <Plus aria-hidden="true" /> Registrar colaborador nuevo
         </button>
-        <button className="project-detail__button project-detail__button--primary project-detail__button--add-collaborators" type="button" disabled title="Disponible próximamente">
-          <UserRoundPlus aria-hidden="true" /> Agregar colaboradores
-        </button>
+        {canAddCollaborators && (
+          <button
+            className="project-detail__button project-detail__button--primary project-detail__button--add-collaborators"
+            type="button"
+            onClick={onAddCollaborators}
+          >
+            <UserRoundPlus aria-hidden="true" /> Agregar colaboradores
+          </button>
+        )}
       </div>
     </div>
   )

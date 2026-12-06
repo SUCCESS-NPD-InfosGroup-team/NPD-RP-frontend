@@ -7,6 +7,7 @@ import { formatShortDate } from '../../utils/dates'
 import { isAlreadyInProject, useBulkAssign, type BulkAssignProject } from '../../hooks/useBulkAssign'
 import { isMoveToProject } from './bulkAssignmentView'
 import { BulkAssignmentDataStep } from './BulkAssignmentDataStep'
+import { BulkAssignmentCandidatesStep } from './BulkAssignmentCandidatesStep'
 import { NewProjectModal } from '../proyectos/NewProjectModal'
 import { Button } from '../ui/Button'
 import panelCloseIcon from '../../assets/bulk-assignment/step2-panel-close.svg'
@@ -18,6 +19,7 @@ type BulkAssignmentController = ReturnType<typeof useBulkAssign>
 interface BulkAssignmentPanelProps {
   open: boolean
   assignment: BulkAssignmentController
+  fixedProject?: BulkAssignProject
   onClose: () => void
   onAssigned?: (result: BulkAssignmentResponse) => void
 }
@@ -30,9 +32,11 @@ interface ProjectGroup {
 export function BulkAssignmentPanel({
   open,
   assignment,
+  fixedProject,
   onClose,
   onAssigned,
 }: Readonly<BulkAssignmentPanelProps>) {
+  const clearSelection = assignment.clearSelection
   const [clients, setClients] = useState<Client[]>([])
   const [projectsByClient, setProjectsByClient] = useState<Map<string, ClientProject[]>>(() => new Map())
   const [loadingProjects, setLoadingProjects] = useState(false)
@@ -48,6 +52,13 @@ export function BulkAssignmentPanel({
   const projectCache = useRef(new Map<string, ClientProject[]>())
   const loadingRef = useRef(false)
   const newProjectOpenRef = useRef(newProjectOpen)
+
+  const closePanel = useCallback(() => {
+    if (fixedProject) {
+      clearSelection()
+    }
+    onClose()
+  }, [clearSelection, fixedProject, onClose])
 
   useEffect(() => {
     newProjectOpenRef.current = newProjectOpen
@@ -82,10 +93,10 @@ export function BulkAssignmentPanel({
   }, [])
 
   useEffect(() => {
-    if (open && assignment.step === 'project' && clientsCache.current === null) {
+    if (open && !fixedProject && assignment.step === 'project' && clientsCache.current === null) {
       void loadProjects()
     }
-  }, [assignment.step, loadProjects, open])
+  }, [assignment.step, fixedProject, loadProjects, open])
 
   useEffect(() => {
     if (!open) return
@@ -96,7 +107,7 @@ export function BulkAssignmentPanel({
       if (newProjectOpenRef.current || !dialogRef.current) return
       if (event.key === 'Escape') {
         event.preventDefault()
-        onClose()
+        closePanel()
         return
       }
       if (event.key !== 'Tab') return
@@ -125,7 +136,7 @@ export function BulkAssignmentPanel({
       document.removeEventListener('keydown', handleKeyDown)
       previousFocus?.focus()
     }
-  }, [onClose, open])
+  }, [closePanel, open])
 
   const groups = useMemo<ProjectGroup[]>(() => clients.map((client) => ({
     client,
@@ -184,18 +195,19 @@ export function BulkAssignmentPanel({
   }
 
   function continueToAssignment(): void {
-    if (!selectedProject) {
+    const project = fixedProject ?? selectedProject
+    if (!project) {
       setProjectSelectionError('Elige un proyecto para continuar.')
       return
     }
-    assignment.chooseProject(selectedProject)
+    assignment.chooseProject(project, fixedProject?.contractEndDate)
   }
 
   async function handleAssign(): Promise<void> {
     const result = await assignment.submit()
     if (!result) return
     onAssigned?.(result)
-    onClose()
+    closePanel()
   }
 
   function hasAlreadyInProjectError(employeeId: number, projectId: number | undefined): boolean {
@@ -206,9 +218,11 @@ export function BulkAssignmentPanel({
 
   if (!open) return null
 
-  const isProjectStep = assignment.step === 'project'
+  const isFixedProjectMode = fixedProject !== undefined
+  const isProjectStep = assignment.step === 'project' && !isFixedProjectMode
+  const isCandidateStep = assignment.step === 'project' && isFixedProjectMode
   const visibleProjectCount = groups.reduce((count, group) => count + group.projects.length, 0)
-  const targetProject = isProjectStep ? selectedProject : assignment.project
+  const targetProject = isProjectStep ? selectedProject : fixedProject ?? assignment.project
   const alreadyAssignedIds = new Set(assignment.selectedPeople
     .filter((person) => isAlreadyInProject(person, targetProject)
       || hasAlreadyInProjectError(person.employeeId, targetProject?.id))
@@ -226,7 +240,7 @@ export function BulkAssignmentPanel({
         tabIndex={-1}
         aria-hidden="true"
         aria-label="Cerrar asignación"
-        onClick={onClose}
+        onClick={closePanel}
       />
       <dialog
         ref={dialogRef}
@@ -238,12 +252,15 @@ export function BulkAssignmentPanel({
       >
         <header className="bulk-assignment-panel__header">
           <div>
-            <h2 id="bulk-assignment-title">Asignar a proyecto</h2>
+            <h2 id="bulk-assignment-title">{isFixedProjectMode ? 'Agregar colaboradores' : 'Asignar a proyecto'}</h2>
             <ol className="bulk-assignment-panel__steps" aria-label="Pasos de la asignación">
-              <li aria-current={isProjectStep ? 'step' : undefined} className={isProjectStep ? 'is-current' : ''}>
-                1 · Proyecto
+              <li aria-current={isProjectStep || isCandidateStep ? 'step' : undefined} className={isProjectStep || isCandidateStep ? 'is-current' : ''}>
+                {isFixedProjectMode ? '1 · Colaboradores' : '1 · Proyecto'}
               </li>
-              <li aria-current={!isProjectStep ? 'step' : undefined} className={!isProjectStep ? 'is-current' : ''}>
+              <li
+                aria-current={assignment.step === 'assignment' ? 'step' : undefined}
+                className={assignment.step === 'assignment' ? 'is-current' : ''}
+              >
                 2 · Datos de la asignación
               </li>
             </ol>
@@ -253,14 +270,16 @@ export function BulkAssignmentPanel({
             className="bulk-assignment-panel__close"
             type="button"
             aria-label="Cerrar asignación"
-            onClick={onClose}
+            onClick={closePanel}
           >
             <img src={panelCloseIcon} alt="" aria-hidden="true" />
           </button>
         </header>
 
         <main className="bulk-assignment-panel__body">
-          {isProjectStep ? (
+          {isCandidateStep && fixedProject ? (
+            <BulkAssignmentCandidatesStep project={fixedProject} assignment={assignment} />
+          ) : isProjectStep ? (
             <>
               <div className="bulk-assignment-panel__people">
                 <strong>Colaboradores ({assignment.selectedCount})</strong>
@@ -397,7 +416,9 @@ export function BulkAssignmentPanel({
 
         <footer className="bulk-assignment-panel__footer">
           <p aria-live="polite">
-            {isProjectStep
+            {isCandidateStep
+              ? `${assignment.selectedCount} seleccionados`
+              : isProjectStep
               ? (selectedProject
                 ? `${assignmentCount} a ${selectedProject.name}`
                 : `Elige un proyecto para ${assignment.selectedCount} colaborador${assignment.selectedCount === 1 ? '' : 'es'}`)
@@ -408,20 +429,27 @@ export function BulkAssignmentPanel({
                 </>
               )}
           </p>
-          {isProjectStep ? (
+          {isProjectStep || isCandidateStep ? (
             <div className="bulk-assignment-panel__footer-actions">
-              <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+              <Button variant="secondary" onClick={closePanel}>Cancelar</Button>
               <Button
                 icon={<ArrowRight aria-hidden="true" />}
                 onClick={continueToAssignment}
-                disabled={!selectedProject || assignment.selectedCount === 0 || allSelectedAlreadyAssigned}
+                disabled={(isProjectStep && !selectedProject)
+                  || assignment.selectedCount === 0
+                  || (isProjectStep && allSelectedAlreadyAssigned)}
               >
-                Siguiente
+                {isCandidateStep ? 'Continuar' : 'Siguiente'}
               </Button>
             </div>
           ) : (
             <div className="bulk-assignment-panel__footer-actions">
-              <Button variant="secondary" onClick={assignment.backToProjectStep}>Atrás</Button>
+              <Button
+                variant="secondary"
+                onClick={assignment.backToProjectStep}
+              >
+                Atrás
+              </Button>
               <Button
                 icon={<img src={assignmentCheckIcon} alt="" aria-hidden="true" />}
                 disabled={assignment.isSubmitting || assignmentCount === 0 || alreadyAssignedIds.size > 0}

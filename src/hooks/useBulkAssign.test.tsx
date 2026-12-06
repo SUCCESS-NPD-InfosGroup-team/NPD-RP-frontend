@@ -109,6 +109,32 @@ describe('useBulkAssign', () => {
     expect(result.current.rows[0]).not.toHaveProperty('endDate')
   })
 
+  it('initializes the add-collaborators end date from a future contract and preserves edits when returning', () => {
+    const { result } = renderHook(() => useBulkAssign({ assignMembers }))
+    act(() => result.current.togglePerson(person(890)))
+    act(() => result.current.chooseProject(project, '2999-03-31'))
+
+    expect(result.current.defaults.endDate).toBe('2999-03-31')
+    expect(result.current.rows[0].endDate).toBe('2999-03-31')
+
+    act(() => result.current.updateRow(890, { endDate: '2999-04-30' }))
+    act(() => result.current.setDefaults({ endDate: undefined }))
+    act(() => result.current.backToProjectStep())
+    act(() => result.current.chooseProject(project, '2999-03-31'))
+
+    expect(result.current.defaults.endDate).toBeUndefined()
+    expect(result.current.rows[0].endDate).toBe('2999-04-30')
+  })
+
+  it('does not initialize the assignment end date from a missing or expired contract', () => {
+    const { result } = renderHook(() => useBulkAssign({ assignMembers }))
+    act(() => result.current.togglePerson(person(890)))
+    act(() => result.current.chooseProject({ ...project, contractEndDate: '2000-01-01' }, '2000-01-01'))
+
+    expect(result.current.defaults.endDate).toBeUndefined()
+    expect(result.current.rows[0]).not.toHaveProperty('endDate')
+  })
+
   it('blocks submission when no common or per-person leader is selected', async () => {
     const { result } = renderHook(() => useBulkAssign({ assignMembers }))
     act(() => result.current.togglePerson(person(890, { leaderId: null })))

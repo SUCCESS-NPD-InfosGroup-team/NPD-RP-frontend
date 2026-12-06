@@ -212,10 +212,13 @@ export function useBulkAssign({
   const [result, setResult] = useState<BulkAssignmentResponse>()
   const selectionRef = useRef(selection)
   const submittingRef = useRef(false)
+  const projectRef = useRef<BulkAssignProject | null>(null)
+  const initializedContractEndProjectId = useRef<number | undefined>(undefined)
   const selectedPeople = useMemo(() => [...selection.values()], [selection])
 
   const resetAssignment = useCallback(() => {
     setStep('project')
+    projectRef.current = null
     setProject(null)
     setDefaultsState({})
     setRows([])
@@ -225,6 +228,7 @@ export function useBulkAssign({
     setIsReloadingConflicts(false)
     setConflictReloadError('')
     setResult(undefined)
+    initializedContractEndProjectId.current = undefined
   }, [])
 
   const updateSelection = useCallback((update: (current: Map<number, BulkAssignResource>) => Map<number, BulkAssignResource>) => {
@@ -320,9 +324,25 @@ export function useBulkAssign({
     setResult(undefined)
   }, [updateSelection])
 
-  const chooseProject = useCallback((target: BulkAssignProject) => {
+  const chooseProject = useCallback((target: BulkAssignProject, defaultEndDate?: string | null) => {
+    if (projectRef.current?.id === target.id) {
+      setStep('assignment')
+      return
+    }
+    projectRef.current = target
     setProject(target)
-    setRows(rowsFor([...selectionRef.current.values()]))
+    const initialRows = rowsFor([...selectionRef.current.values()])
+    if (defaultEndDate
+      && defaultEndDate > todayIso()
+      && initializedContractEndProjectId.current !== target.id) {
+      initializedContractEndProjectId.current = target.id
+      setRows(initialRows.map((row) => ({ ...row, endDate: defaultEndDate })))
+      setDefaultsState((current) => current.endDate === undefined
+        ? { ...current, endDate: defaultEndDate }
+        : current)
+    } else {
+      setRows(initialRows)
+    }
     setErrors(emptyErrors())
     setSubmitError(undefined)
     setConflicts([])

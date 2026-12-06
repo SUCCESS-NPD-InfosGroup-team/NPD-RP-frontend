@@ -26,6 +26,17 @@ vi.mock('../../services/bulkAssignment.api', () => ({
     }
   },
 }))
+vi.mock('../../components/recursos/BulkAssignmentPanel', () => ({
+  BulkAssignmentPanel: ({
+    open,
+    fixedProject,
+  }: {
+    open: boolean
+    fixedProject: { id: number; name: string }
+  }) => open
+    ? <div role="dialog" aria-label="Agregar colaboradores a proyecto fijado">{`${fixedProject.id} · ${fixedProject.name}`}</div>
+    : null,
+}))
 const authMocks = vi.hoisted(() => ({ roles: ['guest'] as string[] }))
 vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({ roles: authMocks.roles }),
@@ -422,12 +433,27 @@ describe('ProjectDetailPage', () => {
     renderProjectDetail()
 
     expect(await screen.findByText('Este proyecto todavía no tiene equipo')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Agregar colaboradores' }))
-      .toHaveLength(2)
-    screen.getAllByRole('button', { name: 'Agregar colaboradores' })
+    screen.getAllByRole('button', { name: 'Registrar colaborador nuevo' })
       .forEach((button) => expect(button).toBeDisabled())
+    expect(screen.queryByRole('button', { name: 'Agregar colaboradores' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Exportar equipo' })).toBeDisabled()
     expect(screen.queryByRole('table', { name: 'Equipo del proyecto' })).not.toBeInTheDocument()
+  })
+
+  it('lets Operations administrators open the fixed-project assignment from the header and empty state', async () => {
+    authMocks.roles = ['operations-administrator']
+    mockedProjectDetailApi.getMembers.mockResolvedValue({ items: [], total: 0 })
+    mockedProjectDetailApi.getProject.mockResolvedValue({ ...project, teamSize: 0 })
+
+    renderProjectDetail()
+    await screen.findByText('Este proyecto todavía no tiene equipo')
+    const addButtons = screen.getAllByRole('button', { name: 'Agregar colaboradores' })
+    expect(addButtons).toHaveLength(2)
+
+    fireEvent.click(addButtons[0])
+
+    expect(screen.getByRole('dialog', { name: 'Agregar colaboradores a proyecto fijado' }))
+      .toHaveTextContent('8 · Caja de Ahorros')
   })
 
   it('shows the 404 state separately', async () => {

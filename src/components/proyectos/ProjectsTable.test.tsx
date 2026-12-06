@@ -43,7 +43,7 @@ describe('ProjectsTable', () => {
     expect(screen.queryByRole('button', { name: /agregar colaboradores/i })).not.toBeInTheDocument()
   })
 
-  it('keeps unavailable write actions visible but disabled for project managers', () => {
+  it('exposes collaborator assignment only to users with assignment permission', () => {
     const tableProps = {
       projects: [{ ...projects[0], teamSize: 2, members: [{ id: 'member-1', initials: 'AB' }], leads: ['Noel'] }],
     }
@@ -56,7 +56,20 @@ describe('ProjectsTable', () => {
         <ProjectsTable {...tableProps} canManageProjects />
       </MemoryRouter>,
     )
-    expect(screen.getByRole('button', { name: /agregar colaboradores/i })).toBeDisabled()
+        expect(screen.queryByRole('button', { name: /agregar colaboradores/i })).not.toBeInTheDocument()
+
+        const onAddCollaborators = vi.fn()
+        view.rerender(
+          <MemoryRouter>
+            <ProjectsTable {...tableProps} canAssignCollaborators onAddCollaborators={onAddCollaborators} />
+          </MemoryRouter>,
+        )
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar colaboradores a Atlas' }))
+        expect(onAddCollaborators).toHaveBeenCalledWith(expect.objectContaining({
+          id: 'project-1',
+          name: 'Atlas',
+          teamSize: 2,
+        }))
   })
 
   it('reactivates an inactive project when the action is available', () => {
