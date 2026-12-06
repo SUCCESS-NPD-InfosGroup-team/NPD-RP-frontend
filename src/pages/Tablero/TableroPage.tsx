@@ -2,10 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import {
-  BarChart,
-  Bar,
   XAxis,
-  YAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
@@ -19,38 +16,13 @@ import {
   Legend,
 } from 'recharts';
 import { useRecursos } from '../../context/RecursosContext';
-import { useVacaciones } from '../../context/VacacionesContext';
-import { useUsuarios } from '../../context/UsuariosContext';
+import { DashboardSummarySection } from '../../components/tablero/DashboardSummarySection';
 
 const COLORS = ['#E85D04', '#1E40AF', '#7C3AED', '#059669', '#DC2626', '#D97706'];
 
 export const TableroPage = () => {
   const { recursos } = useRecursos();
-  const { vacaciones } = useVacaciones();
-  const { usuarios } = useUsuarios();
   const [periodo, setPeriodo] = useState<'mes' | 'trimestre' | 'año'>('mes');
-
-  // ─── KPIs ───────────────────────────────────────────────
-  const kpis = useMemo(() => {
-    const clientesUnicos = new Set(recursos.map((r) => r.cliente));
-    const proyectosUnicos = new Set(recursos.map((r) => `${r.cliente}·${r.proyecto}`));
-    const vacacionesActivas = vacaciones.filter((v) => {
-      const hoy = new Date('2026-10-07');
-      const inicio = new Date(v.fechaInicio);
-      const fin = new Date(v.fechaFin);
-      return inicio <= hoy && hoy <= fin;
-    });
-    const enBench = recursos.filter((r) => r.estado === 'Activo-Sin Asignación').length;
-
-    return {
-      recursos: recursos.length,
-      clientes: clientesUnicos.size,
-      proyectos: proyectosUnicos.size,
-      vacaciones: vacacionesActivas.length,
-      bench: enBench,
-      usuarios: usuarios.filter((u) => u.status === 'Activo').length,
-    };
-  }, [recursos, vacaciones, usuarios]);
 
   // ─── Recursos por cliente ───────────────────────────────
   const recursosPorCliente = useMemo(() => {
@@ -151,15 +123,7 @@ export const TableroPage = () => {
         </div>
       </div>
 
-      {/* KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '12px', marginBottom: '20px' }}>
-        <KpiCard label="Recursos activos" value={kpis.recursos} color="#E85D04" />
-        <KpiCard label="Clientes" value={kpis.clientes} color="#1E40AF" />
-        <KpiCard label="Proyectos" value={kpis.proyectos} color="#7C3AED" />
-        <KpiCard label="Vacaciones activas" value={kpis.vacaciones} color="#059669" />
-        <KpiCard label="En bench" value={kpis.bench} color="#DC2626" />
-        <KpiCard label="Usuarios activos" value={kpis.usuarios} color="#D97706" />
-      </div>
+      <DashboardSummarySection />
 
       {/* FILA 1: Radial + 2 Donuts */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '20px' }}>
@@ -334,42 +298,6 @@ export const TableroPage = () => {
         </div>
       </div>
 
-      {/* FILA 3: Barras por cliente */}
-      <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', border: '1px solid #E5E7EB' }}>
-        <h3 style={{ fontSize: '15px', fontWeight: 'bold', marginBottom: '16px' }}>Recursos por cliente</h3>
-        <ResponsiveContainer width="100%" height={280}>
-          <BarChart data={recursosPorCliente}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" />
-            <XAxis dataKey="cliente" tick={{ fontSize: 11 }} />
-            <YAxis tick={{ fontSize: 11 }} />
-            <Tooltip contentStyle={{ borderRadius: '6px', border: '1px solid #E5E7EB', fontSize: '12px' }} />
-            <Bar dataKey="cantidad" radius={[6, 6, 0, 0]}>
-              {recursosPorCliente.map((_, i) => (
-                <Cell key={i} fill={COLORS[i % COLORS.length]} />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-    </div>
-  );
-};
-
-// Componente KpiCard
-const KpiCard = ({ label, value, color }: { label: string; value: number; color: string }) => {
-  return (
-    <div
-      style={{
-        backgroundColor: 'white',
-        padding: '16px',
-        borderRadius: '8px',
-        border: '1px solid #E5E7EB',
-        borderLeftWidth: '4px',
-        borderLeftColor: color,
-      }}
-    >
-      <div style={{ fontSize: '28px', fontWeight: 'bold', color: '#333' }}>{value}</div>
-      <div style={{ fontSize: '12px', color: '#666', marginTop: '4px', fontWeight: 'bold' }}>{label}</div>
     </div>
   );
 };
