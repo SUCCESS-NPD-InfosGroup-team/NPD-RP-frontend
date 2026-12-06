@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import {
   XAxis,
+  YAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,

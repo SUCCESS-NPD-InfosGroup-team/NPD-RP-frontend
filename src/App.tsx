@@ -20,6 +20,8 @@ import { UsuariosPage } from './pages/Usuarios/UsuariosPage'
 import { AuditoriaPage } from './pages/Auditoria/AuditoriaPage'
 import { CollaboratorTimelinePage } from './pages/Recursos/CollaboratorTimelinePage'
 import { TableroPage } from './pages/Tablero/TableroPage'
+import { AuditoriaProvider } from './context/AuditoriaContext'
+import { RecursosProvider } from './context/RecursosContext'
 
 export interface AppProps {
   onRegisterResource?: () => void
@@ -42,7 +44,13 @@ function Screen({ roles, item }: Readonly<ScreenProps>) {
   } else if (item.id === 'arrivals') {
     page = <ArribosProximosPage />
   } else if (item.id === 'dashboard') {
-    page = <TableroPage />
+    page = (
+      <AuditoriaProvider>
+        <RecursosProvider>
+          <TableroPage />
+        </RecursosProvider>
+      </AuditoriaProvider>
+    )
   } else if (item.id === 'users') {
     page = <UsuariosPage />
   } else if (item.id === 'audit') {
