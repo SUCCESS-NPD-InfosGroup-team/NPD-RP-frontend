@@ -46,10 +46,15 @@ describe('DashboardSummarySection', () => {
 
     expect(await screen.findByText('Recursos activos')).toBeInTheDocument()
     expect(screen.getByText('30')).toBeInTheDocument()
-    expect(screen.getByText('Clientes internos: NPD-ADMINISTRACION')).toBeInTheDocument()
-    expect(screen.getByText('23% de recursos activos')).toBeInTheDocument()
+    expect(screen.getByText('en 2 clientes')).toBeInTheDocument()
+    expect(screen.getByText('en 4 proyectos · 1 interno: NPD-ADMINISTRACION')).toBeInTheDocument()
+    expect(screen.getByText('contratos, asignaciones y probatorias')).toBeInTheDocument()
+    expect(screen.getByText('23 % de los recursos · revisar en el planner')).toBeInTheDocument()
+    expect(screen.getByText('Activos con proyecto · cada colaborador está en un solo proyecto'))
+      .toBeInTheDocument()
     expect(screen.getByText('4 sin proyecto')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /BLADEX: 24; NPD-ADMINISTRACION: 2/ })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /BLADEX: 24; NPD-ADMINISTRACION \(interno\): 2/ }))
+      .toBeInTheDocument()
 
     const table = screen.getByRole('table', { name: 'Recursos por cliente' })
     expect(within(table).getByText('NPD-ADMINISTRACION')).toBeInTheDocument()
@@ -87,7 +92,7 @@ describe('DashboardSummarySection', () => {
     expect(await screen.findByText('No se pudo cargar el Tablero.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
 
-    expect(await screen.findByText('Clientes internos: NPD-ADMINISTRACION')).toBeInTheDocument()
+    expect(await screen.findByText('en 4 proyectos · 1 interno: NPD-ADMINISTRACION')).toBeInTheDocument()
     expect(mockedGetDashboardApi).toHaveBeenCalledTimes(2)
   })
 
