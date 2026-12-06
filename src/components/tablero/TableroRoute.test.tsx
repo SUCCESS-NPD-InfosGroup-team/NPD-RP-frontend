@@ -19,7 +19,7 @@ describe('Tablero route', () => {
     window.history.replaceState(null, '', '/tablero')
   })
 
-  it('renders the dashboard summary without the legacy charts', () => {
+  it('renders the dashboard summary without resource-context providers', () => {
     render(<AuthProvider><App /></AuthProvider>)
 
     expect(screen.getByRole('heading', { name: 'Tablero' })).toBeInTheDocument()
