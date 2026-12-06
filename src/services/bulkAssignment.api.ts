@@ -6,6 +6,8 @@ import type {
   BulkAssignmentRequest,
   BulkAssignmentResponse,
   BulkAssignmentValidationError,
+  RemoveMembersRequest,
+  RemoveMembersResponse,
 } from './bulkAssignment.types'
 
 export class BulkAssignmentApiError extends Error {
@@ -14,7 +16,7 @@ export class BulkAssignmentApiError extends Error {
   readonly problem?: BulkAssignmentProblemDetails
 
   constructor(status: number, problem?: BulkAssignmentProblemDetails) {
-    super(problem?.detail ?? problem?.title ?? 'No se pudo completar la asignación.')
+    super(problem?.detail ?? problem?.title ?? 'No se pudo completar la operación.')
     this.name = 'BulkAssignmentApiError'
     this.status = status
     this.code = problem?.code ?? 'API_ERROR'
@@ -119,6 +121,20 @@ export const bulkAssignmentApi = {
     return readResponse<BulkAssignmentResponse>(await apiFetch(
       'planner',
       `/projects/${encodeURIComponent(String(projectId))}/members`,
+      {
+        method: 'POST',
+        body: JSON.stringify(request),
+      },
+    ))
+  },
+
+  async removeMembers(
+    projectId: number,
+    request: RemoveMembersRequest,
+  ): Promise<RemoveMembersResponse> {
+    return readResponse<RemoveMembersResponse>(await apiFetch(
+      'planner',
+      `/projects/${encodeURIComponent(String(projectId))}/members/removal`,
       {
         method: 'POST',
         body: JSON.stringify(request),

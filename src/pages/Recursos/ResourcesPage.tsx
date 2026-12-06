@@ -2,16 +2,20 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import type { Filters, Recurso, RecursoApi } from '../../types';
-import { searchAllRecursos, searchRecursos } from '../../services/api';
+import { countNpdLeads, searchAllRecursos, searchRecursos } from '../../services/api';
 import { getProjectsApi } from '../../services/projects';
 import { getResourcesApi } from '../../services/resources';
 import { useAuth } from '../../context/AuthContext';
+import { canEdit } from '../../config/permissionMatrix';
 import { ResourceDetailDrawer } from '../../components/recursos/ResourceDetailDrawer';
 import { BulkAssignmentPanel } from '../../components/recursos/BulkAssignmentPanel';
+import { RemoveMembersDialog, type RemovableProjectMember } from '../../components/proyectos/RemoveMembersDialog';
 import { useBulkAssign, type BulkAssignResource } from '../../hooks/useBulkAssign';
 import type { BulkAssignmentResponse } from '../../services/bulkAssignment.types';
+import { BulkAssignmentApiError, bulkAssignmentApi } from '../../services/bulkAssignment.api';
 import { ChevronLeft, ChevronRight, Download, GanttChartSquare, Plus, Table, UserPlus, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { LEADER_PARAM, type NpdLeadUnmarkedState } from '../../components/recursos/registerProject';
 import { ArrivalsStrip } from '../../components/arribos/ArrivalsStrip';
 import { toRecursoFromArrival } from '../../components/arribos/arrivalsView';
 import { useOpenRegisterResource } from '../../components/recursos/registerProject';
@@ -72,6 +76,7 @@ const SITUACIONES = [
   {value: 'ASIGNADO', label: 'Asignado'},
   {value: 'PENDIENTE_CONFIRMACION', label: 'Pendiente de confirmación'},
   {value: 'SIN_PROYECTO', label: 'Sin proyecto'},
+  {value: 'LIDER_NPD', label: 'Líder NPD'},
 ];
 
 const ESTADOS = [
@@ -102,11 +107,13 @@ function canSelectResource(resource: Recurso): boolean {
 
 function groupLabel(item: RecursoApi): string {
   if (item.projectActive === false) return 'No especificado';
+  // SCRUM-242 (CA-17): un líder NPD sin proyecto no es un colaborador «Sin proyecto»
+  if (item.npdLead && !item.client) return 'Líderes NPD';
   return item.client?.name ?? 'Sin proyecto';
 }
 
 function toBulkAssignResource(resource: Recurso & { projectId?: number | null }): BulkAssignResource {
-  const clientName = resource.cliente === 'Sin proyecto' || resource.cliente === 'No especificado'
+  const clientName = resource.cliente === 'Sin proyecto' || resource.cliente === 'No especificado' || resource.cliente === NPD_LEAD_GROUP
     ? null
     : resource.cliente;
   const projectName = resource.proyecto === 'Sin proyecto' ? null : resource.proyecto;
@@ -121,6 +128,22 @@ function toBulkAssignResource(resource: Recurso & { projectId?: number | null })
     currentClientName: clientName,
     currentProjectName: projectName,
     currentProjectId: resource.projectId,
+  };
+}
+
+function toRemovableProjectMember(person: BulkAssignResource): RemovableProjectMember | null {
+  const projectId = person.currentProjectId;
+  if (typeof projectId !== 'number' || !Number.isSafeInteger(projectId) || projectId < 1) return null;
+
+  const projectName = person.currentProjectName ?? `Proyecto ${projectId}`;
+  return {
+    employeeId: person.employeeId,
+    name: person.name,
+    projectId,
+    projectName: person.currentClientName
+      ? `${person.currentClientName} · ${projectName}`
+      : projectName,
+    version: person.version,
   };
 }
 
@@ -215,21 +238,38 @@ function toRecurso(item: RecursoApi): Recurso & {
   };
 }
 
-type GrupoKind = 'normal' | 'sinDefinir' | 'sinProyecto';
+const NPD_LEAD_GROUP = 'Líderes NPD';
+
+type GrupoKind = 'normal' | 'sinDefinir' | 'sinProyecto' | 'lideresNpd';
 interface Grupo{
   cliente: string;
   proyecto: string;
   kind: GrupoKind;
   recs: Recurso[];
 }
-const kindOf = (cliente: string): GrupoKind => 
-  cliente === 'No especificado' ? 'sinDefinir' : cliente === 'Sin proyecto' ? 'sinProyecto': 'normal';
-const KIND_RANK: Record<GrupoKind, number> = { sinDefinir: 0, sinProyecto: 1, normal: 2};
+const KIND_BY_GROUP: Record<string, GrupoKind> = {
+  'No especificado': 'sinDefinir',
+  'Sin proyecto': 'sinProyecto',
+  [NPD_LEAD_GROUP]: 'lideresNpd',
+};
+const kindOf = (cliente: string): GrupoKind => KIND_BY_GROUP[cliente] ?? 'normal';
+/** Mismo orden que el backend (roster_group): los líderes NPD sin proyecto van al final */
+const KIND_RANK: Record<GrupoKind, number> = { sinDefinir: 0, sinProyecto: 1, normal: 2, lideresNpd: 3};
 
 const GROUP_STYLE: Record<GrupoKind, {bg: string; color: string; msg: string }> = {
   normal: {bg: C.groupRow, color: C.text, msg: ''},
   sinDefinir: {bg: '#FDECEC', color: C.danger, msg: 'Importados sin Cliente o Proyecto - Corrige el Registro antes de volver a guardarlo'},
   sinProyecto: {bg: '#FEF3D7', color: C.pillText, msg: 'Disponible para asignar - márcalos y usa <<Asignar a Proyectos>>' }, 
+  lideresNpd: {bg: '#E8EEF7', color: C.text, msg: 'Líderes NPD sin proyecto - se eligen en «Líder NPD»; no cuentan como colaboradores'},
+};
+
+const leadCountText = (shown: number) => `${shown} líder${shown === 1 ? '' : 'es'} NPD`;
+
+/** «112 colaboradores y 3 líderes NPD, 25 por página.» (SCRUM-242, CA-17) */
+const headerCountText = (total: number, leads: number) => {
+  const collaborators = Math.max(total - leads, 0);
+  const people = `${collaborators} colaborador${collaborators === 1 ? '' : 'es'}`;
+  return leads > 0 ? `${people} y ${leadCountText(leads)}` : people;
 };
 
 const countText = (shownInPage: number, totalInGroup?: number, currentPage = 1) => {
@@ -267,26 +307,44 @@ const TABLE_COLUMNS: Array<{ key: string; label: string; width: number; getValue
 ];
 
 export const ResourcesPage = () => {
-  const { hasRole } = useAuth();
-  const isAdmin = hasRole('operations-administrator');
+  const { roles } = useAuth();
+  const isAdmin = canEdit(roles, 'resources');
   const assignment = useBulkAssign();
   const selectionBarRef = useRef<HTMLDivElement>(null);
   const [selectionBarHeight, setSelectionBarHeight] = useState(0);
   const navigate = useNavigate();
+  const location = useLocation();
   const openRegisterResource = useOpenRegisterResource();
   const [recursos, setRecursos] = useState<Recurso[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [recursoSeleccionado, setRecursoSeleccionado] = useState<Recurso | null>(null);
-  const [filters, setFilters] = useState<Filters>(INITIAL_FILTERS);
+  const resourceFromHistory = (location.state as { resource?: Recurso } | null)?.resource;
+  const [recursoSeleccionado, setRecursoSeleccionado] = useState<Recurso | null>(() => resourceFromHistory ?? null);
+  const [searchParams] = useSearchParams();
+  const [filters, setFilters] = useState<Filters>(() => {
+    const leaderId = searchParams.get(LEADER_PARAM);
+    return leaderId && /^\d+$/.test(leaderId) ? { ...INITIAL_FILTERS, liderNPD: leaderId } : INITIAL_FILTERS;
+  });
   const [page, setPage] = useState(1);
   const [pageInfo, setPageInfo] = useState<PageInfo>(EMPTY_PAGE);
+  /** Líderes NPD sin proyecto entre los resultados: no son colaboradores (SCRUM-242, CA-17) */
+  const [leadTotal, setLeadTotal] = useState(0);
+  /** Al quitar la marca de líder NPD (SCRUM-242, HU-02 CA-12): a quién se le quitó y a cuántos lideraba */
+  const [unmarkedLead, setUnmarkedLead] = useState(() => (location.state as NpdLeadUnmarkedState | null)?.npdLeadUnmarked);
   const [catalogError, setCatalogError] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [assignmentPanelOpen, setAssignmentPanelOpen] = useState(false);
   const [assignmentToast, setAssignmentToast] = useState('');
+  const [removalDialogOpen, setRemovalDialogOpen] = useState(false);
   const selectedIds = new Set(assignment.selectedPeople.map(person => String(person.employeeId)));
+  const removalMembers = assignment.selectedPeople
+    .map(toRemovableProjectMember)
+    .filter((member): member is RemovableProjectMember => member !== null);
+  const missingRemovalVersion = removalMembers.some((member) =>
+    typeof member.version !== 'number' || !Number.isSafeInteger(member.version) || member.version < 0,
+  );
+  const unaffectedRemovalCount = assignment.selectedCount - removalMembers.length;
   const [viewMode, setViewMode] = useState<'roster' | 'tabla'>('roster');
 
   useEffect(() => {
@@ -336,6 +394,7 @@ export const ResourcesPage = () => {
 
 
   const openResourceDetail = (resource: Recurso) => setRecursoSeleccionado(resource);
+
   // BUG-01: opciones de los filtros desde la API; si fallan se avisa (BUG-02)
   const loadCatalogos = useCallback(async () => {
     try {
@@ -392,6 +451,8 @@ useEffect(() => {
       if (!isCurrent()) return;
       setRecursos(res.items.map(toRecurso));
       setPageInfo({ totalElements: res.page.totalElements, totalPages: res.page.totalPages });
+      const leads = await countNpdLeads(filters).catch(() => 0);
+      if (isCurrent()) setLeadTotal(leads);
     } catch {
       if (!isCurrent()) return;
       setError('No se pudieron cargar los recursos.');
@@ -480,6 +541,75 @@ useEffect(() => {
     }
   };
 
+  const handleRemoveSelected = async (): Promise<void> => {
+    if (removalMembers.length === 0) return;
+    if (missingRemovalVersion) {
+      throw new Error('Recarga Recursos y vuelve a seleccionar a las personas antes de quitarlas del proyecto.');
+    }
+
+    const versionedMembers = removalMembers.filter(
+      (member): member is RemovableProjectMember & { version: number } =>
+        typeof member.version === 'number' && Number.isSafeInteger(member.version) && member.version >= 0,
+    );
+    const groups = new Map<number, Array<RemovableProjectMember & { version: number }>>();
+    versionedMembers.forEach((member) => {
+      const current = groups.get(member.projectId) ?? [];
+      current.push(member);
+      groups.set(member.projectId, current);
+    });
+
+    const outcomes = await Promise.all([...groups].map(async ([projectId, members]) => {
+      try {
+        await bulkAssignmentApi.removeMembers(projectId, {
+          members: members.map((member) => ({
+            employeeId: member.employeeId,
+            version: member.version,
+          })),
+        });
+        return { projectId, members, error: null };
+      } catch (cause) {
+        return { projectId, members, error: cause };
+      }
+    }));
+    const successfulIds = outcomes
+      .filter((outcome) => outcome.error === null)
+      .flatMap((outcome) => outcome.members.map((member) => member.employeeId));
+    const failures = outcomes.filter((outcome) => outcome.error !== null);
+    const removedCount = successfulIds.length;
+
+    if (successfulIds.length > 0) {
+      assignment.removeSelectedPeople(successfulIds);
+    }
+    await fetchData();
+
+    if (failures.length > 0) {
+      const failureDetails = failures.map(({ members, error }) => {
+        const projectName = members[0]?.projectName ?? 'un proyecto';
+        const detail = error instanceof BulkAssignmentApiError
+          ? error.status === 403
+            ? 'No tienes permiso para quitar colaboradores.'
+            : error.status === 404
+              ? 'El proyecto ya no existe.'
+              : error.status === 409
+                ? 'Los datos cambiaron. Cierra la confirmación, limpia la selección y selecciona de nuevo los registros actualizados.'
+                : error.message
+          : error instanceof Error
+            ? error.message
+            : 'Error desconocido.';
+        return `${projectName}: ${detail}`;
+      });
+      const partialMessage = removedCount > 0
+        ? `Se quitaron ${removedCount} ${removedCount === 1 ? 'colaborador' : 'colaboradores'} de otros proyectos. `
+        : '';
+      throw new Error(`${partialMessage}No se pudo completar la retirada: ${failureDetails.join(' ')}`);
+    }
+
+    assignment.clearSelection();
+    setAssignmentToast(
+      `${removedCount === 1 ? 'El colaborador quedó' : `${removedCount} colaboradores quedaron`} Sin proyecto.`,
+    );
+  };
+
   const grupos: Grupo[] = Object.values(
     recursos.reduce((acc, rec) => {
       const key = `${rec.cliente}||${rec.proyecto}`;
@@ -539,7 +669,7 @@ useEffect(() => {
     if (!probationDate) return null;
     const ts = new Date(probationDate).getTime();
     if(Number.isNaN(ts) || ts <RANGE_START || ts > RANGE_END) return null;
-    return {pct: pctInRange(ts), label: `Fin de probatoria: ${fmtDia(probationDate)}`};
+    return {pct: pctInRange(ts), label: `Fin del periodo de prueba (día 90): ${fmtDia(probationDate)}`};
   };
 
   const pagerProps = {
@@ -561,7 +691,7 @@ useEffect(() => {
         <div>
           <h1 style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 700, margin: 0, lineHeight: 1.1 }}>Recursos</h1>
           <p style={{ fontSize: 14, color: C.muted, margin: '8px 0 0' }}>
-            {pageInfo.totalElements} colaboradores, {PAGE_SIZE} por página.
+            {headerCountText(pageInfo.totalElements, leadTotal)}, {PAGE_SIZE} por página.
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -816,7 +946,7 @@ useEffect(() => {
             {grupos.map(({ cliente, proyecto, kind, recs }) => (
               <div key={`${cliente}||${proyecto}`}>
                 <div style={{ height: ROW_H, padding: '0 12px', backgroundColor: GROUP_STYLE[kind].bg, borderBottom: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {isAdmin && (
+                  {isAdmin && kind !== 'lideresNpd' && (
                     <GroupSelectionCheckbox
                       groupName={cliente}
                       resources={recs}
@@ -830,7 +960,7 @@ useEffect(() => {
                   )}
                   {kind !== 'normal' && <span style={{ flex: 1 }} />}
                   <span style={{ fontSize: 11, color: C.muted, whiteSpace: 'nowrap' }}>
-                    {countText(recs.length, undefined, page)}
+                    {kind === 'lideresNpd' ? leadCountText(recs.length) : countText(recs.length, undefined, page)}
                     </span>
                 </div>
 
@@ -969,11 +1099,14 @@ useEffect(() => {
           </>
         )}
 
-        {/* Rombo de período de prueba (día 90) */}
+        {/* Rombo de período de prueba (día 90): recibe el cursor para mostrar qué significa */}
         {probation && (
           <span
+            className="rp-probation-diamond"
             title={probation.label}
             style={{
+              pointerEvents: 'auto',
+              cursor: 'help',
               position: 'absolute',
               top: 13,
               left: `${probation.pct}%`,
@@ -1125,8 +1258,13 @@ useEffect(() => {
           <button
             type="button"
             className="resource-selection-bar__button"
-            disabled
-            title="Disponible en HU-08"
+            disabled={removalMembers.length === 0 || missingRemovalVersion}
+            title={missingRemovalVersion
+              ? 'Recarga Recursos para actualizar las versiones seleccionadas'
+              : removalMembers.length === 0
+                ? 'Selecciona colaboradores que tengan un proyecto'
+                : undefined}
+            onClick={() => setRemovalDialogOpen(true)}
           >
             <img src={selectionRemoveIcon} alt="" aria-hidden="true" />
             Quitar de proyecto
@@ -1151,6 +1289,23 @@ useEffect(() => {
           </button>
         </div>
       )}
+      {unmarkedLead && (
+        <div className="resource-assignment-toast resource-assignment-toast--warn" role="status" aria-live="polite">
+          <span>
+            {unmarkedLead.name} ya no es líder NPD. Sus {unmarkedLead.collaborators} colaborador{unmarkedLead.collaborators === 1 ? '' : 'es'} deben elegir un líder NPD actual.{' '}
+            <button
+              type="button"
+              className="resource-assignment-toast__link"
+              onClick={() => { updateFilters({ liderNPD: String(unmarkedLead.id) }); setUnmarkedLead(undefined); }}
+            >
+              Ver sus colaboradores
+            </button>
+          </span>
+          <button type="button" aria-label="Cerrar aviso" onClick={() => setUnmarkedLead(undefined)}>
+            <X aria-hidden="true" />
+          </button>
+        </div>
+      )}
       {assignmentToast && (
         <div className="resource-assignment-toast" role="status" aria-live="polite">
           <span>{assignmentToast}</span>
@@ -1167,6 +1322,14 @@ useEffect(() => {
           onAssigned={handleAssigned}
         />
       )}
+      {isAdmin && removalDialogOpen && (
+        <RemoveMembersDialog
+          members={removalMembers}
+          unaffectedCount={unaffectedRemovalCount}
+          onClose={() => setRemovalDialogOpen(false)}
+          onConfirm={handleRemoveSelected}
+        />
+      )}
 
       {recursoSeleccionado && (
         <ResourceDetailDrawer
@@ -1176,6 +1339,15 @@ useEffect(() => {
             // BUG-03: se edita con el formulario completo (GET + PUT con version)
             setRecursoSeleccionado(null);
             navigate(`/recursos/${resource.id}/editar`);
+          }}
+          onEndDateExtended={(updatedResource) => {
+            setAssignmentToast(`Fecha final extendida para ${updatedResource.name}.`);
+            void fetchData();
+          }}
+          onExtensionNotPending={(message) => setAssignmentToast(message)}
+          onResourceRemoved={(removedResource) => {
+            setAssignmentToast(`${removedResource.name} fue quitado del proyecto.`);
+            void fetchData();
           }}
         />
       )}

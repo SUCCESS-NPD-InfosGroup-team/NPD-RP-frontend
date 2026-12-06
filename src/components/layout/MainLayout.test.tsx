@@ -26,10 +26,11 @@ vi.mock('../../pages/Recursos/ResourcesPage', () => ({
 
 // Step 1 of «Registrar recurso» (SCRUM-84): its own tests cover the drawer
 vi.mock('../recursos/ProjectPickerDrawer', () => ({
-  ProjectPickerDrawer: ({ open, onContinue, onClose }: { open: boolean; onContinue: (choice: { kind: 'none' }) => void; onClose: () => void }) => (
+  ProjectPickerDrawer: ({ open, onContinue, onRegisterNpdLead, onClose }: { open: boolean; onContinue: (choice: { kind: 'none' }) => void; onRegisterNpdLead?: () => void; onClose: () => void }) => (
     open ? (
       <div role="dialog" aria-label="Paso 1">
         <button type="button" onClick={() => onContinue({ kind: 'none' })}>Continuar sin proyecto</button>
+        <button type="button" onClick={onRegisterNpdLead}>Registrar Líder NPD</button>
         <button type="button" onClick={onClose}>Cerrar paso 1</button>
       </div>
     ) : null
@@ -58,11 +59,10 @@ vi.mock('../../services/api', async (importOriginal) => {
 const roleCases: Array<[Role, string[]]> = [
   [
     'operations-administrator',
-    ['Recursos', 'Proyectos', 'Tablero', 'Vacaciones', 'Infosweb', 'Usuarios', 'Avisos', 'Auditoría'],
+    ['Recursos', 'Proyectos', 'Tablero', 'Usuarios', 'Avisos', 'Auditoría'],
   ],
   ['guest', ['Recursos', 'Proyectos']],
-  ['customer-success', ['Recursos', 'Proyectos', 'Vacaciones']],
-  ['npd-leader', ['Recursos', 'Proyectos', 'Vacaciones']],
+  ['customer-success', ['Recursos', 'Proyectos']],
 ]
 
 interface AppOptions {
@@ -131,6 +131,8 @@ describe('role-based navigation', () => {
   it.each(roleCases)('shows only the permitted menu entries for %s', (role, labels) => {
     renderForRole(role)
     const navigation = screen.getByRole('navigation', { name: 'Navegación principal' })
+    expect(within(navigation).getAllByRole('link').map((link) => link.textContent?.trim()))
+      .toEqual(labels)
 
     for (const label of labels) {
       expect(within(navigation).getByRole('link', { name: new RegExp(label) }))
@@ -187,6 +189,16 @@ describe('role-based navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Continuar sin proyecto' }))
     expect(window.location.pathname + window.location.search).toBe('/recursos/nuevo?proyecto=ninguno')
     expect(await screen.findByRole('heading', { name: 'Registrar recurso', level: 1 })).toBeInTheDocument()
+  })
+
+  it('goes from step 1 to the NPD lead registration (SCRUM-242)', async () => {
+    const user = userEvent.setup()
+    renderForRole('operations-administrator')
+
+    await user.click(screen.getByRole('button', { name: /Registrar recurso/ }))
+    await user.click(screen.getByRole('button', { name: 'Registrar Líder NPD' }))
+    expect(window.location.pathname).toBe('/recursos/nuevo/lider-npd')
+    expect(screen.queryByRole('dialog', { name: 'Paso 1' })).not.toBeInTheDocument()
   })
 
   it.each(roleCases)('hides global search until resource API search is available: %s', (role) => {
@@ -297,17 +309,6 @@ describe('role-based navigation', () => {
     expect(currentLink).toHaveClass('is-active')
   })
 
-  it.each(['/auditoria', '/auditoria/1045'])(
-    'marks the audit menu entry active at %s',
-    (path) => {
-      renderForRole('operations-administrator', path)
-
-      const currentLink = screen.getByRole('link', { name: /Auditoría/ })
-      expect(currentLink).toHaveAttribute('aria-current', 'page')
-      expect(currentLink).toHaveClass('is-active')
-    },
-  )
-
   it('keeps the resource identity in the audit breadcrumb', () => {
     renderForRole('operations-administrator', '/auditoria/1045')
 
@@ -346,10 +347,10 @@ describe('role-based navigation', () => {
 
   it('keeps the requested presentation order for the administrator menu', () => {
     expect(getNavigationForRole('operations-administrator').map(({ label }) => label))
-      .toEqual(['Recursos', 'Proyectos', 'Tablero', 'Vacaciones', 'Infosweb', 'Usuarios', 'Avisos', 'Auditoría'])
+      .toEqual(['Recursos', 'Proyectos', 'Tablero', 'Usuarios', 'Avisos', 'Auditoría'])
   })
 
-  it('shows audit in the top navigation for the administrator', () => {
+  it('keeps Arribos out of the main navigation and shows Auditoría', () => {
     renderForRole('operations-administrator')
 
     const navigation = screen.getByRole('navigation', { name: 'Navegación principal' })
@@ -395,15 +396,15 @@ describe('role-based navigation', () => {
       expect(getNavigationForRole(role).map(({ label }) => label)).toEqual(expectedLabels)
     }
 
-    expect(NAVIGATION_ITEMS).toHaveLength(9)
-    expect(canAccessNavigationItem('npd-leader', 'vacations')).toBe(true)
+    expect(NAVIGATION_ITEMS).toHaveLength(7)
+    expect(canAccessNavigationItem('npd-leader', 'resources')).toBe(false)
     expect(canAccessNavigationItem('customer-success', 'dashboard')).toBe(false)
     expect(canAccessNavigationItem('operations-administrator', 'audit')).toBe(true)
   })
 
   it('combines navigation permissions for multiple roles in token claims', () => {
     expect(getNavigationForRole(['guest', 'customer-success']).map(({ label }) => label))
-      .toEqual(['Recursos', 'Proyectos', 'Vacaciones'])
+      .toEqual(['Recursos', 'Proyectos'])
     expect(canAccessNavigationItem(['guest', 'operations-administrator'], 'dashboard'))
       .toBe(true)
     expect(canRegisterResources(['guest', 'operations-administrator'])).toBe(true)

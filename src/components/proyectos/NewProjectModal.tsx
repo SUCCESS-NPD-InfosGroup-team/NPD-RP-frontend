@@ -10,6 +10,7 @@ interface NewProjectModalProps {
   open: boolean
   clients: Client[]
   onCreated: (project: Project) => void
+  onCreatedWithCollaborators?: (project: Project) => void
   onClose: () => void
   onDuplicateProject?: (projectId: string) => void
 }
@@ -36,7 +37,14 @@ function getDuplicateProjectId(cause: unknown): string | undefined {
   return typeof id === 'number' || typeof id === 'string' ? String(id) : undefined
 }
 
-export function NewProjectModal({ open, clients, onCreated, onClose, onDuplicateProject }: Readonly<NewProjectModalProps>) {
+export function NewProjectModal({
+  open,
+  clients,
+  onCreated,
+  onCreatedWithCollaborators,
+  onClose,
+  onDuplicateProject,
+}: Readonly<NewProjectModalProps>) {
   const [clientId, setClientId] = useState('')
   const [newClient, setNewClient] = useState(false)
   const [newClientName, setNewClientName] = useState('')
@@ -71,7 +79,7 @@ export function NewProjectModal({ open, clients, onCreated, onClose, onDuplicate
   const nameFieldState = error && (duplicateProjectId || !trimmedName) ? 'error' : 'default'
   const shouldShowErrorDetail = Boolean(error && trimmedName && (clientId || trimmedNewClientName))
 
-  async function submit() {
+  async function submit(addCollaborators = false) {
     const isoContractEnd = toIsoDate(contractEnd)
     const validationError = getValidationError(newClient ? trimmedNewClientName : clientId, name, contractEnd, isoContractEnd)
     if (validationError) {
@@ -90,6 +98,7 @@ export function NewProjectModal({ open, clients, onCreated, onClose, onDuplicate
         contractEnd: isoContractEnd,
       })
       onCreated(project)
+      if (addCollaborators) onCreatedWithCollaborators?.(project)
       handleClose()
     } catch (cause) {
       const duplicateId = getDuplicateProjectId(cause)
@@ -125,7 +134,11 @@ export function NewProjectModal({ open, clients, onCreated, onClose, onDuplicate
       <p className="new-project-modal__help">Opcional. Con esta fecha se avisa a Sales a 30 y 15 días. El inicio del proyecto es el día en que lo creas.</p>
       <div className="ui-modal__actions">
         <Button variant="secondary" onClick={handleClose}>Cancelar</Button>
-        {/* TODO SCRUM-165: restore add-members action when the registration route exists. */}
+        {onCreatedWithCollaborators && (
+          <Button variant="secondary" onClick={() => void submit(true)} disabled={saving}>
+            {saving ? 'Creando…' : 'Crear y agregar colaboradores'}
+          </Button>
+        )}
         <Button onClick={() => void submit()} disabled={saving}>{saving ? 'Creando…' : 'Crear proyecto'}</Button>
       </div>
     </Modal>

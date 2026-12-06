@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { Download } from 'lucide-react'
-import { canAccessNavigationItem } from '../../components/layout/roleNavigation'
+import { canView } from '../../config/permissionMatrix'
 import { formatAuditDateTime, formatAuditValue } from '../../components/auditoria/auditValueFormat'
 import { Button } from '../../components/ui/Button'
 import { Chip } from '../../components/ui/Chip'
@@ -38,7 +38,7 @@ export function AuditoriaPage() {
     [actorFilter, fieldFilter, fromDate, toDate],
   )
 
-  const canViewAudit = canAccessNavigationItem(roles, 'audit')
+  const canViewAudit = canView(roles, 'audit')
   const cameFromAuditSelector = isAuditSelectorState(location.state)
   const resourceDetailState = useResourceDetail(canViewAudit ? resourceId ?? null : null)
   const dateError = useMemo(() => {

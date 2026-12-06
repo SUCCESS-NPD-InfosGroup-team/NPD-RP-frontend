@@ -315,6 +315,28 @@
   margin: 0;
 }
 
+.resource-detail-drawer__pending-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 62px;
+  padding-top: var(--space-3);
+}
+
+.resource-detail-drawer__action-button {
+  height: 28px;
+  gap: 7px;
+  padding-inline: 10px;
+  font-size: 13px;
+}
+
+.resource-detail-drawer__action-button .ui-button__icon,
+.resource-detail-drawer__action-button .ui-button__icon svg {
+  width: 15px;
+  height: 15px;
+}
+
 .resource-detail-drawer__empty {
   margin: 0;
   color: var(--text-secondary);
@@ -367,4 +389,5 @@
     padding-inline: calc(var(--drawer-padding-inline) + env(safe-area-inset-left))
       calc(var(--drawer-padding-inline) + env(safe-area-inset-right));
   }
+
 }

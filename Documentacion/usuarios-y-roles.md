@@ -9,6 +9,13 @@ La pantalla se muestra únicamente a usuarios con el rol de Keycloak
 `operations-administrator`. Esta validación controla la experiencia del
 frontend; el backend debe validar los permisos de cada endpoint.
 
+La pestaña **Matriz de permisos** presenta la matriz fija del MVP, definida en
+`src/config/permissionMatrix.ts`. Es una vista de solo lectura y no consulta ni
+modifica la API. La misma configuración determina la navegación, las rutas
+protegidas y las acciones disponibles. Los roles del MVP son Operations
+administrator, Sales / Customer Success y Guest; cualquier rol o pantalla que
+no esté definido queda denegado.
+
 ## Comportamiento disponible
 
 - Lista de usuarios con nombre, correo, rol, estado y último acceso.
@@ -23,7 +30,7 @@ frontend; el backend debe validar los permisos de cada endpoint.
   devuelve el backend.
 - Si se cambia el rol del administrador actual, conserva un mensaje para
   mostrarlo al volver a iniciar sesión.
-- No incluye eliminación de usuarios ni la matriz de permisos.
+- No incluye la eliminación de usuarios.
 
 ## Integración API
 
@@ -51,8 +58,7 @@ credenciales ni tokens en el navegador.
 
 La edición solo envía los campos admitidos por `PUT /users/{id}`. Los datos
 del registro vinculado se muestran desde Recursos, pero no se editan aquí.
-La matriz de permisos y la eliminación de usuarios no forman parte de esta
-pantalla.
+La eliminación de usuarios no forma parte de esta pantalla.
 
 El backend `develop` actual todavía devuelve `NPD_LEAD_WITHOUT_EMPLOYEE` para
 cualquier edición de un NPD Lead sin empleado, incluso si se envían los datos

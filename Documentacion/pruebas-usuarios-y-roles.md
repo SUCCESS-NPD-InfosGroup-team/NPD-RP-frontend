@@ -6,6 +6,7 @@ Ejecutar desde la raíz del proyecto:
 
 ```powershell
 npm exec -- vitest run src/services/users.test.ts src/pages/Usuarios/EditUserModal.test.tsx src/pages/Usuarios/UsuariosPage.test.tsx
+npm exec -- vitest run src/config/permissionMatrix.test.ts src/components/usuarios/MatrizPermisos.test.tsx src/components/layout/MainLayout.test.tsx src/App.test.tsx
 ```
 
 La suite comprueba:
@@ -14,6 +15,9 @@ La suite comprueba:
 2. Alta, edición, validación, control de versión y reintento.
 3. Registro y vinculación de empleados NPD Lead.
 4. Cambio del rol propio y aviso al regresar del login.
+
+Los tests de permisos simulan los roles con el mock existente de Keycloak y no
+mockean la API.
 
 ## Prueba manual con mock
 
@@ -33,6 +37,11 @@ Configura `VITE_USE_MOCK_API=true` antes de iniciar Vite.
     validaciones.
 11. Cambia el rol de un NPD Lead con colaboradores y revisa el aviso de
     reasignación. No pruebes eliminación: pertenece a SCRUM-232.
+12. Abre **Matriz de permisos** y confirma que sea de solo lectura y muestre
+    únicamente Operations administrator, Sales / Customer Success y Guest.
+13. Inicia sesión como Guest y como Sales / Customer Success; confirma que
+    `/usuarios`, `/tablero`, `/auditoria` y `/avisos` muestren **No tienes
+    acceso a esta pantalla** y que esos módulos no aparezcan en el menú.
 
 ## Prueba manual contra API
 

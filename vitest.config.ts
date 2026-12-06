@@ -12,6 +12,10 @@ export default defineConfig({
     setupFiles: './src/setupTests.ts',
 
     include: [
+      'src/App.test.tsx',
+      'src/config/**/*.test.ts',
+      'src/components/usuarios/**/*.test.ts',
+      'src/components/usuarios/**/*.test.tsx',
       'src/pages/Recursos/**/*.test.ts',
       'src/pages/Recursos/**/*.test.tsx',
       'src/pages/Auditoria/**/*.test.ts',
@@ -28,6 +32,7 @@ export default defineConfig({
       'src/hooks/**/*.test.tsx',
       'src/services/**/*.test.ts',
       'src/services/**/*.test.tsx',
+      'src/auth/**/*.test.ts',
       'src/pages/ArribosProximos/**/*.test.ts',
       'src/pages/ArribosProximos/**/*.test.tsx',
       'src/pages/Usuarios/**/*.test.ts',
@@ -44,11 +49,45 @@ export default defineConfig({
       'src/pages/Tablero/**',
       'src/pages/Avisos/**',
       'src/pages/Vacaciones/**',
-      'src/components/usuarios/**',
       'src/components/vacaciones/**',
       'src/components/avisos/**',
       'src/context/**',
       'src/App.test.tsx'
-    ]
+    ],
+
+    // Cobertura: el lcov lo lee SonarCloud (ver sonar-project.properties).
+    // Mantener `exclude` alineado con sonar.exclusions / sonar.coverage.exclusions.
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html', 'lcov'],
+      reportsDirectory: './coverage',
+      // Incluye también los archivos que ningún test importa (cuentan como 0%)
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: [
+        'src/**/*.test.{ts,tsx}',
+        'src/setupTests.ts',
+        'src/test/**',
+        'src/main.tsx',
+        'src/vite-env.d.ts',
+        'src/types/**',
+        // Datos simulados para desarrollo, no lógica de la app
+        'src/services/mocks/**',
+        'src/services/mockData.ts',
+        // Módulos fuera del alcance del equipo
+        'src/pages/Tablero/**',
+        'src/pages/Avisos/**',
+        'src/pages/Usuarios/**',
+        'src/pages/Vacaciones/**',
+        'src/components/usuarios/**',
+        'src/components/vacaciones/**',
+        'src/components/avisos/**',
+        'src/context/**',
+      ],
+      // Si la cobertura baja de 80%, `npm run test:coverage` falla (y con él el CI)
+      thresholds: {
+        lines: 80,
+        statements: 80,
+      },
+    },
   }
 });

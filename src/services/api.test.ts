@@ -1,4 +1,4 @@
-import { apiFetch, MAX_PAGE_SIZE, searchAllRecursos, searchRecursos, setUnauthorizedRedirectSuppressed } from './api'
+import { apiFetch, countNpdLeads, MAX_PAGE_SIZE, searchAllRecursos, searchRecursos, setUnauthorizedRedirectSuppressed } from './api'
 import { fakeKeycloak } from '../test/keycloakMock'
 import { buildResource, buildResourceSearchResponse } from '../test/fixtures/resourceSearch'
 
@@ -44,6 +44,15 @@ describe('apiFetch', () => {
     })
 
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+
+    it('counts the NPD leads that match the filters with a one-row page (SCRUM-242)', async () => {
+      fetchMock.mockResolvedValue(ok(buildResourceSearchResponse([], { totalElements: 3 })))
+
+      await expect(countNpdLeads({ search: 'Ana', estado: 'Todos', situacion: 'Todos' })).resolves.toBe(3)
+      expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/planner/resources?page=0&size=1&q=Ana&situation=LIDER_NPD')
+      await expect(countNpdLeads({ estado: 'Todos', situacion: 'SIN_PROYECTO' })).resolves.toBe(0)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
 
     it('sends every screen filter to the API (BUG-01)', async () => {
       fetchMock.mockResolvedValue(ok(buildResourceSearchResponse([])))

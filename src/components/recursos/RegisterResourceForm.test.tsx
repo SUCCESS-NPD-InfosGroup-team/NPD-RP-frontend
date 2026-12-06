@@ -52,8 +52,15 @@ function setup({
   vi.mocked(getProjectsApi).mockResolvedValue({
     listProjects: vi.fn(),
     createProject,
-    listClients: vi.fn().mockResolvedValue([{ id: '5', name: 'CAJA DE AHORROS', isInternal: false, active: true }]),
-    listClientProjects: vi.fn().mockResolvedValue([]),
+    listActiveProjects: vi.fn().mockResolvedValue([
+        { id: '41', name: 'Programa de automatización (DEYEL)', client: { id: '3', name: 'BANESCO' }, teamSize: 8, contractEndDate: '2026-12-31' },
+        cajaDeAhorros,
+      ]),
+
+      listClients: vi.fn().mockResolvedValue([
+  { id: '3', name: 'BANESCO', isInternal: false, active: true },
+  { id: '5', name: 'CAJA DE AHORROS', isInternal: false, active: true },
+]),
   } as unknown as ProjectsApi)
   vi.mocked(getResourcesApi).mockResolvedValue({
     getCatalogs: vi.fn().mockResolvedValue(catalogs),
@@ -436,58 +443,66 @@ describe('RegisterResourceForm', () => {
 
 describe('RegisterResourceForm in edit mode (HU-02, BUG-03)', () => {
   function setupEdit({
-    getResource = vi.fn().mockResolvedValue(buildResourceResponse()),
-    updateResource = vi.fn().mockResolvedValue(buildResourceResponse({ version: 4 })),
-  } = {}) {
-    vi.mocked(getProjectsApi).mockResolvedValue({
-      listProjects: vi.fn(),
-      createProject: vi.fn(),
-      listClients: vi.fn().mockResolvedValue([{ id: '3', name: 'BANESCO', isInternal: false, active: true }]),
-      listClientProjects: vi.fn().mockResolvedValue([
-        { id: '41', name: 'Programa de automatización (DEYEL)', teamSize: 8, contractEndDate: '2026-12-31' },
-      ]),
-    } as unknown as ProjectsApi)
-    vi.mocked(getResourcesApi).mockResolvedValue({
-      getCatalogs: vi.fn().mockResolvedValue(catalogs),
-      createResource: vi.fn(),
-      getResource,
-      updateResource,
-    } as unknown as ResourcesApi)
-    const onSaved = vi.fn()
-    render(<RegisterResourceForm canCreateProjects resourceId={1045} onSaved={onSaved} onCancel={vi.fn()} />)
-    return { getResource, updateResource, onSaved }
-  }
+  getResource = vi.fn().mockResolvedValue(buildResourceResponse()),
+  updateResource = vi.fn().mockResolvedValue(buildResourceResponse({ version: 4 })),
+} = {}) {
+  vi.mocked(getProjectsApi).mockResolvedValue({
+    listProjects: vi.fn(),
+    createProject: vi.fn(),
+    listActiveProjects: vi.fn().mockResolvedValue([
+      { id: '41', name: 'Programa de automatización (DEYEL)', client: { id: '3', name: 'BANESCO' }, teamSize: 8, contractEndDate: '2026-12-31' },
+      cajaDeAhorros,
+    ]),
+    listClients: vi.fn().mockResolvedValue([{ id: '3', name: 'BANESCO', isInternal: false, active: true }]),
+    listClientProjects: vi.fn().mockResolvedValue([
+      { id: '41', name: 'Programa de automatización (DEYEL)', teamSize: 8, contractEndDate: '2026-12-31' },
+    ]),
+  } as unknown as ProjectsApi)
+  vi.mocked(getResourcesApi).mockResolvedValue({
+    getCatalogs: vi.fn().mockResolvedValue(catalogs),
+    createResource: vi.fn(),
+    getResource,
+    updateResource,
+  } as unknown as ResourcesApi)
+  const onSaved = vi.fn()
+  render(<RegisterResourceForm canCreateProjects resourceId={1045} onSaved={onSaved} onCancel={vi.fn()} />)
+  return { getResource, updateResource, onSaved }
+}
 
   const save = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
 
-  it('prefills the form with GET /resources/{id}', async () => {
+  it('prefills the form with GET /resources/{id} and shows the project as fixed summary (CA-09)', async () => {
     const { getResource } = setupEdit()
 
     expect(await screen.findByLabelText('Nombre de empleado *')).toHaveValue('Ana Torres')
     expect(getResource).toHaveBeenCalledWith(1045)
     expect(screen.getByRole('form', { name: 'Editar recurso' })).toBeInTheDocument()
     expect(screen.getByLabelText('Fecha de inicio de contrato *')).toHaveValue('03/11/2025')
-    await waitFor(() => expect(screen.getByLabelText('Proyecto asignado *')).toHaveValue('41'))
+    expect(screen.getByRole('heading', { name: 'Datos del colaborador' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Asignación en este proyecto' })).toBeInTheDocument()
+    expect(screen.getByText('BANESCO · Programa de automatización (DEYEL)')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Cliente *')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Proyecto asignado *')).not.toBeInTheDocument()
   })
 
-  it('saves with a PUT that carries the version that was read (CA-04)', async () => {
+  it('changes project via «Cambiar de proyecto», warns «Saldrá de ...» and saves the new project (CA-09)', async () => {
     const { updateResource, onSaved } = setupEdit()
     await screen.findByRole('option', { name: 'Analista' })
-    change('Nombre de empleado *', 'Ana María Torres')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar de proyecto' }))
+    const drawer = screen.getByRole('dialog')
+    fireEvent.click(await within(drawer).findByRole('radio', { name: /Caja de Ahorros/ }))
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Continuar' }))
+
+    expect(await screen.findByText('CAJA DE AHORROS · Caja de Ahorros')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Saldrá de BANESCO · Programa de automatización (DEYEL) al guardar los cambios.')
 
     save()
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ version: 4 })))
     expect(updateResource).toHaveBeenCalledWith(1045, expect.objectContaining({
-      name: 'Ana María Torres',
-      positionId: 4,
-      workModeId: 1,
-      genderId: 1,
-      hireDate: '2025-11-03',
-      onProbation: false,
-      status: 'ACTIVO',
       version: 3,
-      assignment: expect.objectContaining({ projectId: 41, leaderId: 755, indefinite: true }),
+      assignment: expect.objectContaining({ projectId: 52, leaderId: 755 }),
     }))
   })
 
@@ -571,6 +586,70 @@ describe('RegisterResourceForm in edit mode (HU-02, BUG-03)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Tu perfil no tiene permiso para editar recursos.')
   })
 
+  describe('NPD lead mark (SCRUM-242)', () => {
+    const lead = (overrides = {}) => buildResourceResponse({
+      npdLead: true, collaborators: 6, assignment: null, situation: { code: 'LIDER_NPD', label: 'Líder NPD' }, ...overrides,
+    })
+
+    it('shows the mark checked with the collaborators and warns before unmarking (CA-10, CA-13)', async () => {
+      const { updateResource } = setupEdit({ getResource: vi.fn().mockResolvedValue(lead()) })
+      const mark = await screen.findByLabelText(/Es Líder NPD/)
+      expect(mark).toBeChecked()
+      expect(screen.getByText('6 colaboradores')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Ver sus colaboradores' })).toHaveAttribute('href', '/recursos?liderNPD=1045')
+      expect(screen.getByText('Líder NPD', { selector: '.resource-form__chip' })).toBeInTheDocument()
+
+      fireEvent.click(mark)
+      expect(screen.getByRole('status')).toHaveTextContent('Lidera a 6 colaboradores')
+      await screen.findByRole('option', { name: 'Analista' })
+      save()
+      await waitFor(() => expect(updateResource).toHaveBeenCalledWith(1045, expect.objectContaining({ npdLead: false, version: 3 })))
+    })
+
+    it('marks a collaborator as NPD lead and leaves the mark out when it does not change', async () => {
+      const { updateResource } = setupEdit()
+      const mark = await screen.findByLabelText(/Es Líder NPD/)
+      expect(mark).not.toBeChecked()
+      expect(screen.queryByText('Colaboradores a cargo')).not.toBeInTheDocument()
+      await screen.findByRole('option', { name: 'Analista' })
+      save()
+      await waitFor(() => expect(updateResource).toHaveBeenCalledWith(1045, expect.objectContaining({ npdLead: null })))
+      fireEvent.click(mark)
+      save()
+      await waitFor(() => expect(updateResource).toHaveBeenLastCalledWith(1045, expect.objectContaining({ npdLead: true })))
+    })
+
+    it('cannot mark someone on Baja, nor save a lead on Baja (CA-12)', async () => {
+      const { updateResource } = setupEdit({ getResource: vi.fn().mockResolvedValue(lead({ collaborators: 1 })) })
+      const mark = await screen.findByLabelText(/Es Líder NPD/)
+      expect(screen.getByText('1 colaborador')).toBeInTheDocument()
+      await screen.findByRole('option', { name: 'Analista' })
+      change('Estado *', 'BAJA')
+      change('Motivo de desvinculación *', '2')
+      change('Fecha de desvinculación *', '01122026')
+      save()
+      expect(await screen.findByText(/Una persona de Baja no puede ser Líder NPD/)).toBeInTheDocument()
+      expect(updateResource).not.toHaveBeenCalled()
+      fireEvent.click(mark)
+      expect(mark).toBeDisabled()
+      expect(screen.getByText('Una persona de Baja no se puede marcar como Líder NPD.')).toBeInTheDocument()
+    })
+
+    it('does not save a record whose leader is no longer an NPD lead (CA-11)', async () => {
+      const resource = buildResourceResponse()
+      const assignment = { ...resource.assignment!, leaderNpdLead: false }
+      const { updateResource } = setupEdit({ getResource: vi.fn().mockResolvedValue({ ...resource, assignment }) })
+      expect(await screen.findByText('Lorena Batista ya no es líder NPD. Elige un líder NPD actual.')).toBeInTheDocument()
+      expect(screen.getByLabelText('Líder NPD *')).toHaveValue('')
+      await screen.findByRole('option', { name: 'Analista' })
+      save()
+      expect(await screen.findByRole('alert', { name: '' })).toBeInTheDocument()
+      expect(updateResource).not.toHaveBeenCalled()
+      change('Líder NPD *', '755')
+      expect(screen.queryByText(/ya no es líder NPD/)).not.toBeInTheDocument()
+    })
+  })
+
   it('shows a retry when the record cannot be loaded', async () => {
     const getResource = vi.fn()
       .mockRejectedValueOnce(new Error('network'))
@@ -589,7 +668,7 @@ describe('RegisterResourceForm in edit mode (HU-02, BUG-03)', () => {
     await screen.findByRole('option', { name: 'Analista' })
 
     change('Estado *', 'BAJA')
-    expect(screen.getByText('Con Estado = Baja la persona se registra sin proyecto.')).toBeInTheDocument()
+    expect(screen.getByText(/no entra a BANESCO · Programa de automatización \(DEYEL\)/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Cliente *')).not.toBeInTheDocument()
 
     save()

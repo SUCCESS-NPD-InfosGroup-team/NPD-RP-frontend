@@ -40,6 +40,7 @@
 .resource-form__situation .resource-form__help { margin: 0; }
 .resource-form__chip { display: inline-flex; height: var(--chip-h); align-items: center; padding-inline: 10px; border-radius: var(--radius-pill); background: var(--surface-chip-neutral); font-size: 12px; font-weight: 600; }
 .resource-form__chip--asignado { background: var(--state-ok-tint); color: var(--state-ok); }
+.resource-form__chip--lider_npd { background: var(--brand-navy-tint); color: var(--brand-navy); }
 .resource-form__chip--pendiente_confirmacion { background: var(--state-warn-tint); color: var(--state-warn); }
 
 .resource-form__project-bar { display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-4); }
@@ -104,3 +105,10 @@
   .resource-form__layout { grid-template-columns: minmax(0, 1fr); }
   .roster-preview { position: static; }
 }
+
+/* SCRUM-242: «Registrar Líder NPD» and the «Es Líder NPD» mark */
+.npd-lead-preview__list { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; font-size: 13px; }
+.npd-lead-preview__list span { color: var(--text-secondary); }
+.resource-form__npd-lead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-3); }
+.resource-form__npd-lead-count { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.resource-form__npd-lead-count a { color: var(--brand-navy); }
