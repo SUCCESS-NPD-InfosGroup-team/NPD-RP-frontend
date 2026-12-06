@@ -36,7 +36,72 @@ vi.mock('../../services/projectDetail.api', () => ({
   },
 }))
 vi.mock('../../components/proyectos/NewProjectModal', () => ({
-  NewProjectModal: () => null,
+  NewProjectModal: ({
+    open,
+    onCreated,
+    onCreatedWithCollaborators,
+  }: {
+    open: boolean
+    onCreated: (project: {
+      id: string
+      name: string
+      client: { id: string; name: string; isInternal: boolean }
+      teamSize: number
+      contractEnd: string | null
+    }) => void
+    onCreatedWithCollaborators?: (project: {
+      id: string
+      name: string
+      client: { id: string; name: string; isInternal: boolean }
+      teamSize: number
+      contractEnd: string | null
+    }) => void
+  }) => {
+    if (!open) return null
+    const project = {
+      id: '9',
+      name: 'Proyecto nuevo',
+      client: { id: '4', name: 'Cliente de prueba', isInternal: false },
+      teamSize: 0,
+      contractEnd: '2027-03-31',
+    }
+    return (
+      <>
+        <button type="button" onClick={() => {
+          onCreated(project)
+          onCreatedWithCollaborators?.(project)
+        }}>
+          Crear test y agregar colaboradores
+        </button>
+        {onCreatedWithCollaborators && (
+          <button type="button" onClick={() => onCreatedWithCollaborators(project)}>
+            Abrir colaboradores del proyecto nuevo
+          </button>
+        )}
+      </>
+    )
+  },
+}))
+vi.mock('../../components/recursos/BulkAssignmentPanel', () => ({
+  BulkAssignmentPanel: ({
+    open,
+    fixedProject,
+    onAssigned,
+  }: {
+    open: boolean
+    fixedProject?: { id: number; name: string; contractEndDate: string | null }
+    onAssigned?: (result: { assigned: number; project: { name: string } }) => void
+  }) => open && fixedProject
+    ? <div role="dialog" aria-label="Asignación fijada">
+      {`${fixedProject.id} · ${fixedProject.name} · ${fixedProject.contractEndDate}`}
+      <button
+        type="button"
+        onClick={() => onAssigned?.({ assigned: 3, project: { name: fixedProject.name } })}
+      >
+        Simular asignación exitosa
+      </button>
+    </div>
+    : null,
 }))
 
 const mockedUseAuth = vi.mocked(useAuth)
@@ -110,6 +175,130 @@ describe('ProjectsPage', () => {
     renderProjectsPage()
 
     expect(screen.getByRole('button', { name: 'Exportar' })).toBeDisabled()
+  })
+
+  it('opens assignment with the listed project fixed, then refreshes and confirms success', async () => {
+    const refetch = vi.fn().mockResolvedValue(undefined)
+    mockedUseProjects.mockReturnValue({
+      data: {
+        items: [{
+          id: '8',
+          name: 'Atlas',
+          client: { id: '4', name: 'Cliente de prueba', isInternal: false },
+          teamSize: 2,
+          members: [],
+          leads: [],
+          startDate: '2026-01-01',
+          contractEnd: '2027-03-31',
+          pendingCount: 0,
+          active: true,
+        }],
+        page: 1,
+        pageSize: 25,
+        total: 1,
+        totalPages: 1,
+      },
+      summary: {
+        activeProjects: 1,
+        activeClients: 1,
+        contractEndingSoon: 0,
+        withoutTeam: 0,
+        unassignedPeople: 0,
+      },
+      loading: false,
+      error: undefined,
+      filters: {},
+      page: 1,
+      setPage: vi.fn(),
+      refetch,
+      api: projectsApi as never,
+    })
+
+    renderProjectsPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar colaboradores a Atlas' }))
+
+    expect(screen.getByRole('dialog', { name: 'Asignación fijada' }))
+      .toHaveTextContent('8 · Atlas · 2027-03-31')
+    fireEvent.click(screen.getByRole('button', { name: 'Simular asignación exitosa' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Se agregaron 3 colaboradores a Atlas.')
+    expect(refetch).toHaveBeenCalledOnce()
+  })
+
+  it('creates a project, refreshes the list and opens assignment fixed to the new project', () => {
+    const refetch = vi.fn().mockResolvedValue(undefined)
+    mockedUseProjects.mockReturnValue({
+      data: {
+        items: [],
+        page: 1,
+        pageSize: 25,
+        total: 0,
+        totalPages: 0,
+      },
+      summary: {
+        activeProjects: 0,
+        activeClients: 0,
+        contractEndingSoon: 0,
+        withoutTeam: 0,
+        unassignedPeople: 0,
+      },
+      loading: false,
+      error: undefined,
+      filters: {},
+      page: 1,
+      setPage: vi.fn(),
+      refetch,
+      api: projectsApi as never,
+    })
+    renderProjectsPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo proyecto' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Crear test y agregar colaboradores' }))
+
+    expect(screen.getByRole('dialog', { name: 'Asignación fijada' }))
+      .toHaveTextContent('9 · Proyecto nuevo · 2027-03-31')
+    expect(refetch).toHaveBeenCalledOnce()
+  })
+
+  it('hides project creation and assignment actions without the required permissions', () => {
+    mockedUseAuth.mockReturnValue({ roles: ['guest'] } as ReturnType<typeof useAuth>)
+    mockedUseProjects.mockReturnValue({
+      data: {
+        items: [{
+          id: '8',
+          name: 'Atlas',
+          client: { id: '4', name: 'Cliente de prueba', isInternal: false },
+          teamSize: 0,
+          members: [],
+          leads: [],
+          startDate: '2026-01-01',
+          contractEnd: null,
+          pendingCount: 0,
+          active: true,
+        }],
+        page: 1,
+        pageSize: 25,
+        total: 1,
+        totalPages: 1,
+      },
+      summary: {
+        activeProjects: 1,
+        activeClients: 1,
+        contractEndingSoon: 0,
+        withoutTeam: 0,
+        unassignedPeople: 0,
+      },
+      loading: false,
+      error: undefined,
+      filters: {},
+      page: 1,
+      setPage: vi.fn(),
+      refetch: vi.fn(),
+      api: projectsApi as never,
+    })
+    renderProjectsPage()
+
+    expect(screen.queryByRole('button', { name: 'Nuevo proyecto' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Agregar colaboradores a Atlas' })).not.toBeInTheDocument()
   })
 
   it('reactivates a listed project with its current version and refreshes projects', async () => {

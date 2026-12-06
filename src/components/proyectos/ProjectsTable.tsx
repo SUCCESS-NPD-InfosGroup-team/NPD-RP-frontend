@@ -9,6 +9,8 @@ interface ProjectsTableProps {
   projects: Project[]
   highlightedProjectId?: string
   canManageProjects?: boolean
+  canAssignCollaborators?: boolean
+  onAddCollaborators?: (project: Project) => void
   onReactivate?: (projectId: string) => Promise<void>
   reactivatingProjectId?: string
 }
@@ -23,6 +25,8 @@ export function ProjectsTable({
   projects,
   highlightedProjectId,
   canManageProjects = false,
+  canAssignCollaborators = false,
+  onAddCollaborators,
   onReactivate,
   reactivatingProjectId,
 }: Readonly<ProjectsTableProps>) {
@@ -78,25 +82,31 @@ export function ProjectsTable({
                     : '—'}
                 </span>
                 <span className="projects-page__row-actions">
-                  {canManageProjects && (
+                  {canAssignCollaborators && onAddCollaborators && project.active && (
                     <Button
                       variant="ghost"
                       className="projects-page__row-action"
-                      icon={project.active ? <UserRoundPlus /> : <RotateCcw />}
-                      disabled={project.active || !onReactivate || reactivatingProjectId !== undefined}
-                      onClick={() => {
-                        if (!project.active && onReactivate) void onReactivate(project.id)
-                      }}
-                      title={project.active
-                        ? 'La asignación estará disponible cuando exista el endpoint del backend.'
-                        : onReactivate ? 'Reactivar proyecto.' : 'Disponible próximamente'}
-                      aria-label={project.active
-                        ? `Agregar colaboradores a ${project.name} (no disponible todavía)`
-                        : `Reactivar ${project.name}`}
+                      icon={<UserRoundPlus />}
+                      onClick={() => onAddCollaborators?.(project)}
+                      title={`Agregar colaboradores a ${project.name}`}
+                      aria-label={`Agregar colaboradores a ${project.name}`}
                     >
-                      {project.active
-                        ? 'Agregar colaboradores'
-                        : reactivatingProjectId === project.id ? 'Reactivando…' : 'Reactivar'}
+                      Agregar colaboradores
+                    </Button>
+                  )}
+                  {canManageProjects && !project.active && (
+                    <Button
+                      variant="ghost"
+                      className="projects-page__row-action"
+                      icon={<RotateCcw />}
+                      disabled={!onReactivate || reactivatingProjectId !== undefined}
+                      onClick={() => {
+                        if (onReactivate) void onReactivate(project.id)
+                      }}
+                      title={onReactivate ? 'Reactivar proyecto.' : 'Disponible próximamente'}
+                      aria-label={`Reactivar ${project.name}`}
+                    >
+                      {reactivatingProjectId === project.id ? 'Reactivando…' : 'Reactivar'}
                     </Button>
                   )}
                 </span>
