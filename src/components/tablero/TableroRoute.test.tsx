@@ -19,10 +19,13 @@ describe('Tablero route', () => {
     window.history.replaceState(null, '', '/tablero')
   })
 
-  it('renders the legacy dashboard charts within their required providers', () => {
+  it('renders the dashboard summary without the legacy charts', () => {
     render(<AuthProvider><App /></AuthProvider>)
 
+    expect(screen.getByRole('heading', { name: 'Tablero' })).toBeInTheDocument()
     expect(screen.getByText('Resumen de recursos por servicio')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Cobertura de asignación' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Cobertura de asignación' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Actividad mensual' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Top 5 clientes' })).not.toBeInTheDocument()
   })
 })
