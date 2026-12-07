@@ -28,6 +28,8 @@ export default defineConfig({
       'src/components/layout/**/*.test.tsx',
       'src/components/arribos/**/*.test.ts',
       'src/components/arribos/**/*.test.tsx',
+      'src/components/tablero/**/*.test.ts',
+      'src/components/tablero/**/*.test.tsx',
       'src/hooks/**/*.test.ts',
       'src/hooks/**/*.test.tsx',
       'src/services/**/*.test.ts',
