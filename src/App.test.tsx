@@ -23,7 +23,7 @@ vi.mock('./auth/keycloak', async () => (await import('./test/keycloakMock')).fak
 const routeCases = [
   ['/recursos', 'Recursos'],
   ['/arribos-proximos', 'Arribos próximos'],
-  ['/tablero', 'Tablero'],
+  ['/tablero', 'Tablero — Reporte mensual de ingresos y salidas'],
   ['/usuarios', 'Usuarios'],
   ['/avisos', 'Avisos'],
   ['/auditoria', 'Auditoría'],
