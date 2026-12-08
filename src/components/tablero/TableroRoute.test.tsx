@@ -5,8 +5,8 @@ import { AuthProvider } from '../../context/AuthContext'
 import { fakeKeycloak } from '../../test/keycloakMock'
 
 vi.mock('../../auth/keycloak', async () => (await import('../../test/keycloakMock')).fakeAuthModule)
-vi.mock('./DashboardSummarySection', () => ({
-  DashboardSummarySection: () => <p>Resumen de recursos por servicio</p>,
+vi.mock('../../pages/Tablero/ReporteMensualPage', () => ({
+  ReporteMensualPage: () => <h1>Tablero — Reporte mensual de ingresos y salidas</h1>,
 }))
 
 describe('Tablero route', () => {
@@ -19,13 +19,11 @@ describe('Tablero route', () => {
     window.history.replaceState(null, '', '/tablero')
   })
 
-  it('renders the dashboard summary without resource-context providers', () => {
+  it('renders the monthly report view on /tablero without resource-context providers', () => {
     render(<AuthProvider><App /></AuthProvider>)
 
-    expect(screen.getByRole('heading', { name: 'Tablero' })).toBeInTheDocument()
-    expect(screen.getByText('Resumen de recursos por servicio')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Cobertura de asignación' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Actividad mensual' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Top 5 clientes' })).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Tablero — Reporte mensual de ingresos y salidas' }),
+    ).toBeInTheDocument()
   })
 })

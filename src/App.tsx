@@ -19,7 +19,7 @@ import { ProjectDetailPage } from './pages/Proyectos/ProjectDetailPage'
 import { UsuariosPage } from './pages/Usuarios/UsuariosPage'
 import { AuditoriaPage } from './pages/Auditoria/AuditoriaPage'
 import { CollaboratorTimelinePage } from './pages/Recursos/CollaboratorTimelinePage'
-import { TableroPage } from './pages/Tablero/TableroPage'
+import { ReporteMensualPage } from './pages/Tablero/ReporteMensualPage'
 
 export interface AppProps {
   onRegisterResource?: () => void
@@ -42,7 +42,7 @@ function Screen({ roles, item }: Readonly<ScreenProps>) {
   } else if (item.id === 'arrivals') {
     page = <ArribosProximosPage />
   } else if (item.id === 'dashboard') {
-    page = <TableroPage />
+    page = <ReporteMensualPage />
   } else if (item.id === 'users') {
     page = <UsuariosPage />
   } else if (item.id === 'audit') {
@@ -125,6 +125,14 @@ export default function App({
           <Route
             path="infosweb"
             element={<RoleGuard role={roles} screen="infosweb"><section className="screen" /></RoleGuard>}
+          />
+          <Route
+          path="tablero/reporte-mensual"
+          element={
+            <RoleGuard role={roles} screen="dashboard">
+              <ReporteMensualPage />
+            </RoleGuard>
+          }
           />
           <Route
             path="*"

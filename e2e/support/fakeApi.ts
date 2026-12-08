@@ -435,5 +435,80 @@ export class FakeApi {
     { method: 'GET', path: /^\/planner\/projects\/kpis$/, reply: () => ({ status: 200, body: { activeResources: 130, activeProjects: 3, activeClients: 2, endingSoon: 0 } }) },
     { method: 'GET', path: /^\/history\/resources\/\d+\/last-change$/, reply: () => ({ status: 204, body: undefined }) },
     { method: 'GET', path: /^\/planner\/operations-status$/, reply: () => ({ status: 200, body: {} }) },
+    {
+      method: 'GET',
+      path: /^\/planner\/api\/v1\/reports\/monthly$/,
+      reply: (_, params) => {
+        const page = Number(params.get('page') ?? 0)
+        const size = Number(params.get('size') ?? 12)
+        const items = [
+          { period: '2026-11', status: 'GENERATED', generatedAt: '2026-12-01T05:00:12Z', total: 51, hires: 3, departures: 2, firstReport: false },
+          { period: '2026-10', status: 'FAILED', generatedAt: '2026-11-01T05:00:19Z', total: null, hires: null, departures: null, firstReport: false, error: 'No se pudo completar la generación automática del reporte de octubre.' },
+          { period: '2026-09', status: 'GENERATED', generatedAt: '2026-10-01T05:00:08Z', total: 49, hires: 0, departures: 0, firstReport: false },
+          { period: '2026-08', status: 'GENERATED', generatedAt: '2026-09-01T05:00:05Z', total: 49, hires: 0, departures: 1, firstReport: true },
+        ]
+        return {
+          status: 200,
+          body: {
+            items: items.slice(page * size, page * size + size),
+            page: { number: page, size, totalElements: items.length, totalPages: Math.max(1, Math.ceil(items.length / size)) },
+          },
+        }
+      },
+    },
+    {
+      method: 'GET',
+      path: /^\/planner\/api\/v1\/reports\/monthly\/(\d{4}-\d{2})$/,
+      reply: ([, period]) => {
+        const details: Record<string, unknown> = {
+          '2026-11': {
+            period: '2026-11',
+            status: 'GENERATED',
+            generatedAt: '2026-12-01T05:00:12Z',
+            firstReport: false,
+            total: 51,
+            hireCount: 3,
+            departureCount: 2,
+            hires: [
+              { id: 890, employeeNumber: '1324', name: 'Laura Arango Morales', client: { id: 3, name: 'Banco Andino' }, project: { id: 3, name: 'Banca Móvil' } },
+              { id: 891, employeeNumber: '1325', name: 'Carlos Mendoza Ruiz', client: { id: 4, name: 'Seguros del Istmo' }, project: { id: 7, name: 'Portal Clientes' } },
+              { id: 892, employeeNumber: '1326', name: 'Sofía Castillo Vega', client: null, project: null },
+            ],
+            departures: [
+              { id: 912, employeeNumber: '1138', name: 'Daniela Lozano Peña', date: '2026-11-18', reason: { code: 'REMOVED_FROM_PROJECT', label: 'Quitado del proyecto' }, previousClient: { id: 6, name: 'Telco Sur' }, previousProject: { id: 11, name: 'Facturación' } },
+              { id: 913, employeeNumber: '1095', name: 'Jorge Herrera Díaz', date: '2026-11-25', reason: { code: 'TERMINATED', label: 'Baja' }, previousClient: { id: 3, name: 'Banco Andino' }, previousProject: { id: 5, name: 'Core Pagos' } },
+            ],
+          },
+          '2026-09': {
+            period: '2026-09',
+            status: 'GENERATED',
+            generatedAt: '2026-10-01T05:00:08Z',
+            firstReport: false,
+            total: 49,
+            hireCount: 0,
+            departureCount: 0,
+            hires: [],
+            departures: [],
+          },
+          '2026-08': {
+            period: '2026-08',
+            status: 'GENERATED',
+            generatedAt: '2026-09-01T05:00:05Z',
+            firstReport: true,
+            total: 49,
+            hireCount: 0,
+            departureCount: 1,
+            hires: [],
+            departures: [
+              { id: 801, employeeNumber: '1044', name: 'Andrés Salgado Mora', date: '2026-08-22', reason: { code: 'PROJECT_DEACTIVATED', label: 'Proyecto desactivado' }, previousClient: { id: 2, name: 'Retail Norte' }, previousProject: { id: 9, name: 'Inventario Web' } },
+            ],
+          },
+        }
+        const detail = details[period]
+        return detail
+          ? { status: 200, body: detail }
+          : { status: 404, body: { code: 'NOT_FOUND', detail: `No existe reporte para ${period}` } }
+      },
+    },
   ]
 }
