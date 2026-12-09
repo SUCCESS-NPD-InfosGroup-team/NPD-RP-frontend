@@ -155,4 +155,44 @@ describe('historyApi', () => {
       incidents: { total: 0 },
     })
   })
+
+  it('sends POST /resources/:id/evaluations with the evaluation payload', async () => {
+    const payload = {
+      kind: 'PROBATION' as const,
+      talentReviewId: 3,
+      rating: 5,
+      feedbackSource: 'Líder NPD',
+      description: 'Excelente desempeño',
+    }
+    mockedApiFetch.mockResolvedValue(new Response(JSON.stringify({
+      id: 101,
+      type: 'EVALUATION',
+      date: '2026-12-08',
+      title: null,
+      description: 'Excelente desempeño',
+      loggedBy: 'Admin',
+      loggedAt: '2026-12-08T12:00:00Z',
+      evaluation: {
+        kind: 'PROBATION',
+        talentReview: { id: 3, name: 'Supera expectativas' },
+        rating: 5,
+        feedbackSource: 'Líder NPD',
+      },
+      incident: null,
+      roleChange: null,
+    }), { status: 201 }))
+
+    await expect(historyApi.createEvaluation('1045', payload)).resolves.toMatchObject({
+      id: 101,
+      type: 'EVALUATION',
+    })
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      'history',
+      '/resources/1045/evaluations',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    )
+  })
 })

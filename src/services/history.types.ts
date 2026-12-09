@@ -167,3 +167,16 @@ export interface TimelineSummary {
     previousRole: string | null
   }
 }
+
+  export interface TalentReviewOption {
+  id: number
+  name: string
+}
+
+export interface LogEvaluationRequest {
+  kind: EvaluationKind
+  talentReviewId: number
+  rating: number
+  feedbackSource?: string | null
+  description?: string | null
+}

@@ -23,6 +23,7 @@ import type {
 } from '../../services/history.types'
 import { formatDateInput, fromIsoDate, toIsoDate } from '../../utils/dates'
 import './CollaboratorTimelinePage.css'
+import { LogEntryDrawer } from '../../components/recursos/LogEntryDrawer'
 
 const typeFilters: ReadonlyArray<{
   type: TimelineEntryType | undefined
@@ -37,6 +38,7 @@ const typeFilters: ReadonlyArray<{
 ]
 
 export function CollaboratorTimelinePage() {
+  const [registerOpen, setRegisterOpen] = useState(false)
   const { resourceId } = useParams()
   const { state } = useLocation()
   const { hasRole } = useAuth()
@@ -122,15 +124,14 @@ export function CollaboratorTimelinePage() {
           <p>{resourceSubtitle}</p>
         </div>
         {hasRole('operations-administrator') && (
-          <Button
-            className="collaborator-timeline-page__register-button"
-            icon={<Plus aria-hidden="true" />}
-            disabled
-            title="Disponible próximamente"
-          >
-            Registrar entrada
-          </Button>
-        )}
+  <Button
+    className="collaborator-timeline-page__register-button"
+    icon={<Plus aria-hidden="true" />}
+    onClick={() => setRegisterOpen(true)}
+  >
+    Registrar entrada
+  </Button>
+)}
       </header>
 
       {canRetryResource && (
@@ -195,7 +196,7 @@ export function CollaboratorTimelinePage() {
 
           {dateError && <p className="collaborator-timeline-page__date-error" role="alert">{dateError}</p>}
           {timelineLoading && <p className="collaborator-timeline-page__state" role="status">Cargando historial…</p>}
-          {timelineError && (
+          {timelineError != null && (
             <div className="collaborator-timeline-page__state collaborator-timeline-page__state--error" role="alert">
               <p>{errorMessage(timelineError, 'No se pudo cargar el historial.')}</p>
               <Button variant="secondary" onClick={refetchTimeline}>Reintentar</Button>
@@ -234,11 +235,27 @@ export function CollaboratorTimelinePage() {
           error={summaryError}
           onRetry={refetchSummary}
         />
-      </div>
+        </div>
       {resourceLoading && <span className="collaborator-timeline-page__sr-only" role="status">Cargando recurso…</span>}
+
+      {resourceId && (
+        <LogEntryDrawer
+          open={registerOpen}
+          resourceId={resourceId}
+          resourceName={resourceName}
+          summary={summary}
+          onClose={() => setRegisterOpen(false)}
+          onSaved={() => {
+            refetchTimeline()
+            refetchSummary()
+          }}
+        />
+      )}
     </section>
   )
 }
+
+
 
 function TimelineEntries({
   entries,
@@ -283,11 +300,11 @@ function TimelineCard({
       : entry.type === 'INCIDENT'
         ? <TriangleAlert aria-hidden="true" />
         : <img src={roleChangeIcon} alt="" />
-  const title = entry.type === 'EVALUATION'
-    ? entry.evaluation?.kind === 'PROBATION' ? 'Evaluación de periodo de prueba' : 'Evaluación adicional'
-    : entry.type === 'ROLE_CHANGE'
-      ? entry.roleChange?.initial ? 'Rol inicial' : 'Cambio de rol'
-      : entry.title
+        const title: string = entry.type === 'EVALUATION'
+  ? entry.evaluation?.kind === 'PROBATION' ? 'Evaluación de periodo de prueba' : 'Evaluación adicional'
+  : entry.type === 'ROLE_CHANGE'
+    ? entry.roleChange?.initial ? 'Rol inicial' : 'Cambio de rol'
+    : (entry.title ?? '')
 
   return (
     <article className={`collaborator-timeline-page__entry is-${entry.type.toLowerCase().replace('_', '-')}`}>
@@ -378,7 +395,7 @@ function SummaryPanel({
     <aside className="collaborator-timeline-page__summary" aria-label="Resumen del historial">
       <h2>Resumen</h2>
       {loading && <p className="collaborator-timeline-page__summary-state" role="status">Cargando resumen…</p>}
-      {error && (
+      {error !&& (
         <div className="collaborator-timeline-page__summary-error" role="alert">
           <p>{errorMessage(error, 'No se pudo cargar el resumen.')}</p>
           <Button variant="secondary" onClick={onRetry}>Reintentar</Button>
@@ -433,12 +450,12 @@ function SummaryPanel({
               />
             )}
             <SummaryItem
-              label="Rol actual"
-              value={`${summary.currentRole.role ?? '—'} · Nivel ${summary.currentRole.level ?? '—'}`}
-              detail={summary.currentRole.since
-                ? `Desde ${formatShortDate(summary.currentRole.since)}${summary.currentRole.previousRole === null && summary.currentRole.previousLevel === null ? ' · rol inicial' : ''}${summary.currentRole.previousLevel !== null ? ` · antes Nivel ${summary.currentRole.previousLevel}` : ''}${summary.currentRole.previousRole && summary.currentRole.previousRole !== summary.currentRole.role ? ` · antes ${summary.currentRole.previousRole}` : ''}`
-                : undefined}
-            />
+  label="Rol actual"
+  value={`${summary.currentRole.role ?? '—'} · Nivel ${summary.currentRole.level ?? '—'}`}
+  detail={summary.currentRole.since
+    ? `Desde ${formatShortDate(summary.currentRole.since)}${summary.currentRole.previousRole === null && summary.currentRole.previousLevel === null ? ' · rol inicial' : ''}${summary.currentRole.previousLevel !== null ? ` · antes Nivel ${summary.currentRole.previousLevel}` : ''}${summary.currentRole.previousRole && summary.currentRole.previousRole !== summary.currentRole.role ? ` · antes ${summary.currentRole.previousRole}` : ''}`
+    : undefined}
+/>
           </dl>
           <div className="collaborator-timeline-page__ai-risk">
             <strong>Riesgo de rotación (IA)</strong>
@@ -520,8 +537,8 @@ function groupByYear(entries: TimelineEntry[]): Array<{ year: string; items: Tim
 
 function hasActiveFilters(
   type: TimelineEntryType | undefined,
-  from: string | null,
-  to: string | null,
+  from: string | null | undefined,
+  to: string | null | undefined,
 ): boolean {
   return Boolean(type || from || to)
 }
@@ -545,3 +562,4 @@ function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message) return error.message
   return fallback
 }
+

@@ -2,6 +2,7 @@ import type {
   AuditLogEntry,
   AuditLogFilters,
   AuditLogPage,
+  LogEvaluationRequest,
   TimelineCounts,
   TimelineEntry,
   TimelineFilters,
@@ -32,7 +33,8 @@ const timelineEntries: TimelineEntry[] = [
     type: 'RECOGNITION',
     date: '2026-06-20',
     title: 'Reconocimiento de Caja de Ahorros',
-    description: 'La gerencia de QA del cliente reconoció su trabajo en la salida a producción de banca en línea, sin incidencias críticas.',
+    description:
+      'La gerencia de QA del cliente reconoció su trabajo en la salida a producción de banca en línea, sin incidencias críticas.',
     loggedBy: 'Ricardo Him',
     loggedAt: '2026-06-21T11:00:00Z',
     evaluation: null,
@@ -139,11 +141,22 @@ const timelineEntries: TimelineEntry[] = [
   },
 ]
 
-function timelineEntriesFor(resourceId: number | string): TimelineEntry[] {
-  if (resourceId === 999 || resourceId === '999') return []
-  if (resourceId !== 7 && resourceId !== '7') return timelineEntries
+const DEFAULT_TALENT_REVIEWS = [
+  { id: 1, name: 'No cumple expectativas' },
+  { id: 2, name: 'Cumple expectativas' },
+  { id: 3, name: 'Supera expectativas' },
+]
 
-  return Array.from({ length: 31 }, (_, index) => {
+const customEntriesByResource = new Map<string, TimelineEntry[]>()
+
+function timelineEntriesFor(resourceId: number | string): TimelineEntry[] {
+  const custom = customEntriesByResource.get(String(resourceId)) ?? []
+  if (resourceId === 999 || resourceId === '999') return custom
+  if (resourceId !== 7 && resourceId !== '7') {
+    return [...custom, ...timelineEntries]
+  }
+
+  const generated = Array.from({ length: 31 }, (_, index) => {
     const entry = timelineEntries[index % timelineEntries.length]
     const date = new Date(Date.UTC(2026, 11, 1 - index)).toISOString().slice(0, 10)
     return {
@@ -152,7 +165,11 @@ function timelineEntriesFor(resourceId: number | string): TimelineEntry[] {
       date,
       loggedAt: `${date}T12:00:00Z`,
     }
-  }).sort((left, right) => right.date.localeCompare(left.date) || right.id - left.id)
+  })
+
+  return [...custom, ...generated].sort(
+    (left, right) => right.date.localeCompare(left.date) || right.id - left.id,
+  )
 }
 
 function countsFor(entries: TimelineEntry[]): TimelineCounts {
@@ -267,7 +284,7 @@ const makeEntries = (resourceId: number | string): AuditLogEntry[] => {
         ...source,
         id: 1000 + index,
         actor: [...new Set(['maria.perez', 'cristian.ruiz', 'laura.gomez'])][index % 3],
-        occurredAt: `2026-11-${String((index % 28) + 1).padStart(2, '0')}T${String(8 + index % 12).padStart(2, '0')}:00:00Z`,
+        occurredAt: `2026-11-${String((index % 28) + 1).padStart(2, '0')}T${String(8 + (index % 12)).padStart(2, '0')}:00:00Z`,
       }
     })
   }
@@ -342,5 +359,35 @@ export const historyMock = {
   },
   async getTimelineSummary(resourceId: number | string): Promise<TimelineSummary> {
     return makeTimelineSummary(resourceId)
+  },
+  async createEvaluation(resourceId: number | string, payload: LogEvaluationRequest): Promise<TimelineEntry> {
+    const key = String(resourceId)
+    const talentReview =
+      DEFAULT_TALENT_REVIEWS.find((item) => item.id === payload.talentReviewId) ?? {
+        id: payload.talentReviewId,
+        name: 'Cumple expectativas',
+      }
+    const nowIso = new Date().toISOString()
+    const today = nowIso.slice(0, 10)
+    const entry: TimelineEntry = {
+      id: Date.now(),
+      type: 'EVALUATION',
+      date: today,
+      title: null,
+      description: payload.description?.trim() ? payload.description.trim() : null,
+      loggedBy: 'Administrador de Operaciones',
+      loggedAt: nowIso,
+      evaluation: {
+        kind: payload.kind,
+        talentReview,
+        rating: payload.rating,
+        feedbackSource: payload.feedbackSource?.trim() ? payload.feedbackSource.trim() : null,
+      },
+      incident: null,
+      roleChange: null,
+    }
+    const existing = customEntriesByResource.get(key) ?? []
+    customEntriesByResource.set(key, [entry, ...existing])
+    return entry
   },
 }
