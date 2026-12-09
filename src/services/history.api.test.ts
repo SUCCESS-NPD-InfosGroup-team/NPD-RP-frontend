@@ -233,4 +233,37 @@ describe('historyApi', () => {
       }),
     )
   })
+
+  it('sends POST /resources/:id/recognitions with the recognition payload', async () => {
+    const payload = {
+      title: 'Liderazgo en liberación crítica',
+      description: 'Coordinó el pase a producción con cero incidencias.',
+    }
+    mockedApiFetch.mockResolvedValue(new Response(JSON.stringify({
+      id: 103,
+      type: 'RECOGNITION',
+      date: '2026-12-09',
+      title: payload.title,
+      description: payload.description,
+      loggedBy: 'Admin',
+      loggedAt: '2026-12-09T12:00:00Z',
+      evaluation: null,
+      incident: null,
+      roleChange: null,
+    }), { status: 201 }))
+
+    await expect(historyApi.createRecognition('1045', payload)).resolves.toMatchObject({
+      id: 103,
+      type: 'RECOGNITION',
+      title: payload.title,
+    })
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      'history',
+      '/resources/1045/recognitions',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    )
+  })
 })

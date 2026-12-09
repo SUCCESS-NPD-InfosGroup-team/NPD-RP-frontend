@@ -63,6 +63,10 @@ function LogEntryPanel({
   const [feedbackSource, setFeedbackSource] = useState<string>('')
   const [description, setDescription] = useState<string>('')
 
+  // Estado de Reconocimiento (SCRUM-197 / HU-02)
+  const [recognitionTitle, setRecognitionTitle] = useState<string>('')
+  const [recognitionDescription, setRecognitionDescription] = useState<string>('')
+
   // Estado de Incidente (SCRUM-252 / SCRUM-251)
   const [incidentTitle, setIncidentTitle] = useState<string>('')
   const [incidentType, setIncidentType] = useState<IncidentType | ''>('')
@@ -115,10 +119,71 @@ function LogEntryPanel({
     setSubmitError('')
   }
 
+  function getNoticeText(): string {
+    if (entryType === 'RECOGNITION') {
+      return 'Información restringida: registra los reconocimientos reportados por los líderes NPD y se asocian a tu usuario y fecha actual.'
+    }
+    if (entryType === 'INCIDENT') {
+      return 'Información restringida: registra los incidentes reportados por los líderes NPD y se asocian a tu usuario y fecha actual.'
+    }
+    return 'Información restringida: registra las evaluaciones reportadas por los líderes NPD y se asocian a tu usuario y fecha actual.'
+  }
+
+  function getSubmitButtonLabel(): string {
+    if (submitting) return 'Guardando…'
+    if (entryType === 'RECOGNITION') return 'Guardar reconocimiento'
+    if (entryType === 'INCIDENT') return 'Guardar incidente'
+    return 'Guardar evaluación'
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     setFieldError('')
     setSubmitError('')
+
+    if (entryType === 'RECOGNITION') {
+      const trimmedTitle = recognitionTitle.trim()
+      const trimmedDescription = recognitionDescription.trim()
+
+      if (!trimmedTitle) {
+        setFieldError('Ingresa el título del reconocimiento.')
+        return
+      }
+      if (trimmedTitle.length > 50) {
+        setFieldError('El título puede tener hasta 50 caracteres.')
+        return
+      }
+      if (!trimmedDescription) {
+        setFieldError('Ingresa la descripción del reconocimiento.')
+        return
+      }
+      if (trimmedDescription.length > 200) {
+        setFieldError('La descripción puede tener hasta 200 caracteres.')
+        return
+      }
+
+      setSubmitting(true)
+      try {
+        const api = await getHistoryApi()
+        await api.createRecognition(resourceId, {
+          title: trimmedTitle,
+          description: trimmedDescription,
+        })
+        onSaved()
+        onClose()
+      } catch (error: unknown) {
+        if (error instanceof ApiRequestError) {
+          setSubmitError(error.detail || 'No se pudo guardar el reconocimiento.')
+        } else if (error instanceof Error && error.message) {
+          setSubmitError(error.message)
+        } else {
+          setSubmitError('No se pudo guardar el reconocimiento.')
+        }
+      } finally {
+        setSubmitting(false)
+      }
+      return
+    }
 
     if (entryType === 'INCIDENT') {
       const trimmedTitle = incidentTitle.trim()
@@ -252,9 +317,7 @@ function LogEntryPanel({
         <form className="log-entry-drawer__form" onSubmit={(e) => void handleSubmit(e)} noValidate>
           <div className="log-entry-drawer__body">
             <p className="log-entry-drawer__notice" role="note">
-              {entryType === 'INCIDENT'
-                ? 'Información restringida: registra los incidentes reportados por los líderes NPD y se asocian a tu usuario y fecha actual.'
-                : 'Información restringida: registra las evaluaciones reportadas por los líderes NPD y se asocian a tu usuario y fecha actual.'}
+              {getNoticeText()}
             </p>
 
             <div className="log-entry-drawer__type-selector" role="group" aria-label="Tipo de registro">
@@ -268,9 +331,9 @@ function LogEntryPanel({
               </button>
               <button
                 type="button"
-                className="log-entry-drawer__type-btn"
-                disabled
-                title="Próximamente (SCRUM-197)"
+                className={`log-entry-drawer__type-btn${entryType === 'RECOGNITION' ? ' is-active' : ''}`}
+                aria-pressed={entryType === 'RECOGNITION'}
+                onClick={() => handleSelectType('RECOGNITION')}
               >
                 Reconocimiento
               </button>
@@ -356,6 +419,53 @@ function LogEntryPanel({
                   <label htmlFor="eval-date-info">Fecha de registro (informativa)</label>
                   <input
                     id="eval-date-info"
+                    type="text"
+                    readOnly
+                    value={todayFormatted}
+                  />
+                  <small className="log-entry-drawer__hint">
+                    La fecha oficial se asigna automáticamente al guardar en el sistema.
+                  </small>
+                </div>
+              </>
+            )}
+
+            {entryType === 'RECOGNITION' && (
+              <>
+                <div className="log-entry-drawer__field">
+                  <label htmlFor="recognition-title">Título *</label>
+                  <input
+                    id="recognition-title"
+                    type="text"
+                    maxLength={50}
+                    placeholder="Ej. Liderazgo en liberación crítica"
+                    value={recognitionTitle}
+                    onChange={(e) => setRecognitionTitle(e.target.value)}
+                  />
+                  <small className="log-entry-drawer__hint">
+                    Máximo 50 caracteres ({recognitionTitle.trim().length}/50).
+                  </small>
+                </div>
+
+                <div className="log-entry-drawer__field">
+                  <label htmlFor="recognition-description">Descripción *</label>
+                  <textarea
+                    id="recognition-description"
+                    rows={4}
+                    maxLength={200}
+                    placeholder="Detalle del reconocimiento reportado por el líder NPD..."
+                    value={recognitionDescription}
+                    onChange={(e) => setRecognitionDescription(e.target.value)}
+                  />
+                  <small className="log-entry-drawer__hint">
+                    Máximo 200 caracteres ({recognitionDescription.trim().length}/200).
+                  </small>
+                </div>
+
+                <div className="log-entry-drawer__field">
+                  <label htmlFor="recognition-date-info">Fecha de registro (informativa)</label>
+                  <input
+                    id="recognition-date-info"
                     type="text"
                     readOnly
                     value={todayFormatted}
@@ -467,11 +577,7 @@ function LogEntryPanel({
               Cancelar
             </Button>
             <Button type="submit" disabled={submitting}>
-              {submitting
-                ? 'Guardando…'
-                : entryType === 'INCIDENT'
-                  ? 'Guardar incidente'
-                  : 'Guardar evaluación'}
+              {getSubmitButtonLabel()}
             </Button>
           </footer>
         </form>
