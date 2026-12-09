@@ -1,6 +1,7 @@
 import {
   Bar,
   BarChart,
+  Cell,
   LabelList,
   ResponsiveContainer,
   Tooltip,
@@ -70,10 +71,17 @@ export function CompositionBarChart({
                 dataKey="resources"
                 name="Recursos"
                 barSize={16}
+                minPointSize={3}
                 background={{ fill: 'var(--dashboard-bar-track)', radius: 3 }}
                 radius={[0, 3, 3, 0]}
                 fill="var(--dashboard-bar-fill)"
               >
+                {data.map(({ key, resources }) => (
+                  <Cell
+                    key={key}
+                    fill={resources === 0 ? 'transparent' : 'var(--dashboard-bar-fill)'}
+                  />
+                ))}
                 <LabelList
                   dataKey="resources"
                   position="right"

@@ -40,6 +40,7 @@ describe('StatusChart', () => {
     const table = screen.getByRole('table', { name: 'Recursos por estado' })
     expect(within(table).getByRole('row', { name: 'Activo 160' })).toBeInTheDocument()
     expect(within(table).getByRole('row', { name: 'Licencia 1' })).toBeInTheDocument()
+    expect(within(table).getByRole('row', { name: 'Baja 0' })).toBeInTheDocument()
   })
 
   it('shows the empty message when every status has zero resources', () => {
