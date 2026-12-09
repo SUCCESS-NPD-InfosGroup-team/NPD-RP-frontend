@@ -21,6 +21,9 @@ describe('dashboardApi', () => {
         withoutClientRolePercent: 29,
       },
       clients: [{ id: 4, name: 'BLADEX', internal: false, resources: 24 }],
+      statuses: [{ code: 'ACTIVO', label: 'Activo', resources: 160 }],
+      situations: [{ code: 'ASIGNADO', label: 'Asignado', resources: 151 }],
+      roles: [{ id: 3, name: 'QA Funcional', resources: 72 }],
     })))
 
     await expect(dashboardApi.getSummary()).resolves.toEqual({
@@ -34,8 +37,32 @@ describe('dashboardApi', () => {
         withoutClientRolePercent: 29,
       },
       clients: [{ id: '4', name: 'BLADEX', internal: false, resources: 24 }],
+      statuses: [{ code: 'ACTIVO', label: 'Activo', resources: 160 }],
+      situations: [{ code: 'ASIGNADO', label: 'Asignado', resources: 151 }],
+      roles: [{ id: '3', name: 'QA Funcional', resources: 72 }],
     })
     expect(mockedApiFetch).toHaveBeenCalledWith('insights', '/dashboard/summary')
+  })
+
+  it('defaults missing composition lists to empty arrays', async () => {
+    mockedApiFetch.mockResolvedValue(new Response(JSON.stringify({
+      indicators: {
+        activeResources: 0,
+        clients: 0,
+        activeProjects: 0,
+        internalClients: [],
+        dueIn30Days: 0,
+        withoutClientRole: 0,
+        withoutClientRolePercent: 0,
+      },
+      clients: [],
+    })))
+
+    await expect(dashboardApi.getSummary()).resolves.toMatchObject({
+      statuses: [],
+      situations: [],
+      roles: [],
+    })
   })
 
   it('surfaces a 403 ProblemDetail through the shared response reader', async () => {

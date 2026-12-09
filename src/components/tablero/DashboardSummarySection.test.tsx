@@ -24,6 +24,9 @@ const summary: DashboardSummary = {
     { id: '4', name: 'BLADEX', internal: false, resources: 24 },
     { id: '11', name: 'NPD-ADMINISTRACION', internal: true, resources: 2 },
   ],
+  statuses: [],
+  situations: [],
+  roles: [],
 }
 
 function mockSummary(value: DashboardSummary): DashboardApi {
@@ -73,6 +76,9 @@ describe('DashboardSummarySection', () => {
         withoutClientRolePercent: 0,
       },
       clients: [],
+      statuses: [],
+      situations: [],
+      roles: [],
     }
     mockedGetDashboardApi.mockResolvedValue(mockSummary(emptySummary))
     render(<DashboardSummarySection />)
