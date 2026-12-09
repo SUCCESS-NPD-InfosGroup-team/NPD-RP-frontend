@@ -195,4 +195,42 @@ describe('historyApi', () => {
       }),
     )
   })
+
+  it('sends POST /resources/:id/incidents with the incident payload', async () => {
+    const payload = {
+      title: 'Ausencia sin aviso en jornada con el cliente',
+      type: 'ATTENDANCE' as const,
+      severity: 'MEDIUM' as const,
+      description: 'Se acordó avisar al líder y al contacto del cliente ante cualquier ausencia.',
+    }
+    mockedApiFetch.mockResolvedValue(new Response(JSON.stringify({
+      id: 102,
+      type: 'INCIDENT',
+      date: '2026-12-08',
+      title: payload.title,
+      description: payload.description,
+      loggedBy: 'Admin',
+      loggedAt: '2026-12-08T12:00:00Z',
+      evaluation: null,
+      incident: {
+        type: 'ATTENDANCE',
+        severity: 'MEDIUM',
+      },
+      roleChange: null,
+    }), { status: 201 }))
+
+    await expect(historyApi.createIncident('1045', payload)).resolves.toMatchObject({
+      id: 102,
+      type: 'INCIDENT',
+      incident: { type: 'ATTENDANCE', severity: 'MEDIUM' },
+    })
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      'history',
+      '/resources/1045/incidents',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    )
+  })
 })

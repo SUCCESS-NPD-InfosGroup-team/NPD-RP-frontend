@@ -36,6 +36,7 @@ const baseSummary: TimelineSummary = {
 
 describe('LogEntryDrawer', () => {
   const createEvaluation = vi.fn()
+  const createIncident = vi.fn()
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -56,8 +57,24 @@ describe('LogEntryDrawer', () => {
       incident: null,
       roleChange: null,
     })
+    createIncident.mockResolvedValue({
+      id: 100,
+      type: 'INCIDENT',
+      date: '2026-12-08',
+      title: 'Ausencia sin aviso',
+      description: 'No asistió a la reunión diaria.',
+      loggedBy: 'Admin',
+      loggedAt: '2026-12-08T12:00:00Z',
+      evaluation: null,
+      incident: {
+        type: 'ATTENDANCE',
+        severity: 'MEDIUM',
+      },
+      roleChange: null,
+    })
     vi.mocked(getHistoryApi).mockResolvedValue({
       createEvaluation,
+      createIncident,
     } as never)
     vi.mocked(resourcesApi.getCatalogs).mockResolvedValue({
       talentReviews: [
@@ -137,12 +154,12 @@ describe('LogEntryDrawer', () => {
 
   it('shows API error detail when saving fails and closes on Escape', async () => {
     createEvaluation.mockRejectedValueOnce(
-  new ApiRequestError({
-    status: 400,
-    code: 'VALIDATION_ERROR',
-    detail: 'Datos de evaluación inválidos',
-  }),
-)
+      new ApiRequestError({
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        detail: 'Datos de evaluación inválidos',
+      }),
+    )
     const onClose = vi.fn()
 
     render(
@@ -174,5 +191,101 @@ describe('LogEntryDrawer', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('validates required fields and submits a valid incident', async () => {
+    const onClose = vi.fn()
+    const onSaved = vi.fn()
+
+    render(
+      <LogEntryDrawer
+        open
+        resourceId="1045"
+        resourceName="Ana Torres"
+        summary={baseSummary}
+        onClose={onClose}
+        onSaved={onSaved}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Incidente' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar incidente' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ingresa el título del incidente.',
+    )
+    expect(createIncident).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Título *'), {
+      target: { value: '  Ausencia sin aviso  ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar incidente' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Selecciona el tipo de incidente.',
+    )
+
+    fireEvent.change(screen.getByLabelText('Tipo de incidente *'), {
+      target: { value: 'ATTENDANCE' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar incidente' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Selecciona la severidad.',
+    )
+
+    fireEvent.change(screen.getByLabelText('Severidad *'), {
+      target: { value: 'MEDIUM' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar incidente' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ingresa la descripción del incidente.',
+    )
+
+    fireEvent.change(screen.getByLabelText('Descripción *'), {
+      target: { value: '  No asistió a la reunión diaria.  ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar incidente' }))
+
+    await waitFor(() => {
+      expect(createIncident).toHaveBeenCalledWith('1045', {
+        title: 'Ausencia sin aviso',
+        type: 'ATTENDANCE',
+        severity: 'MEDIUM',
+        description: 'No asistió a la reunión diaria.',
+      })
+    })
+    expect(onSaved).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows API error detail when saving an incident fails', async () => {
+    createIncident.mockRejectedValueOnce(
+      new ApiRequestError({
+        status: 409,
+        code: 'COLLABORATOR_TERMINATED',
+        detail: 'El colaborador está de Baja: no se pueden registrar entradas en su historial. No se guardó nada.',
+      }),
+    )
+
+    render(
+      <LogEntryDrawer
+        open
+        resourceId="1045"
+        resourceName="Ana Torres"
+        summary={baseSummary}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Incidente' }))
+    fireEvent.change(screen.getByLabelText('Título *'), { target: { value: 'Falta injustificada' } })
+    fireEvent.change(screen.getByLabelText('Tipo de incidente *'), { target: { value: 'CONDUCT' } })
+    fireEvent.change(screen.getByLabelText('Severidad *'), { target: { value: 'HIGH' } })
+    fireEvent.change(screen.getByLabelText('Descripción *'), { target: { value: 'Detalle del caso' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar incidente' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'El colaborador está de Baja: no se pueden registrar entradas en su historial. No se guardó nada.',
+    )
   })
 })

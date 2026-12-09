@@ -4,6 +4,8 @@ import { XIcon } from '../icons'
 import { getHistoryApi } from '../../services/history'
 import type {
   EvaluationKind,
+  IncidentSeverity,
+  IncidentType,
   TalentReviewOption,
   TimelineSummary,
 } from '../../services/history.types'
@@ -15,6 +17,19 @@ const FALLBACK_TALENT_REVIEWS: readonly TalentReviewOption[] = [
   { id: 1, name: 'No cumple expectativas' },
   { id: 2, name: 'Cumple expectativas' },
   { id: 3, name: 'Supera expectativas' },
+]
+
+const INCIDENT_TYPE_OPTIONS: ReadonlyArray<{ value: IncidentType; label: string }> = [
+  { value: 'ATTENDANCE', label: 'Asistencia' },
+  { value: 'CONDUCT', label: 'Conducta' },
+  { value: 'WORK_QUALITY', label: 'Calidad del trabajo' },
+  { value: 'OTHER', label: 'Otro' },
+]
+
+const INCIDENT_SEVERITY_OPTIONS: ReadonlyArray<{ value: IncidentSeverity; label: string }> = [
+  { value: 'LOW', label: 'Baja' },
+  { value: 'MEDIUM', label: 'Media' },
+  { value: 'HIGH', label: 'Alta' },
 ]
 
 interface LogEntryDrawerProps {
@@ -39,12 +54,21 @@ function LogEntryPanel({
 }: Readonly<Omit<LogEntryDrawerProps, 'open'>>) {
   const defaultKind: EvaluationKind = summary?.probationEvaluation.done === false ? 'PROBATION' : 'ADDITIONAL'
   const [entryType, setEntryType] = useState<'EVALUATION' | 'RECOGNITION' | 'INCIDENT'>('EVALUATION')
+
+  // Estado de Evaluación
   const [kind, setKind] = useState<EvaluationKind>(defaultKind)
   const [talentReviews, setTalentReviews] = useState<readonly TalentReviewOption[]>(FALLBACK_TALENT_REVIEWS)
   const [talentReviewId, setTalentReviewId] = useState<string>('')
   const [rating, setRating] = useState<string>('')
   const [feedbackSource, setFeedbackSource] = useState<string>('')
   const [description, setDescription] = useState<string>('')
+
+  // Estado de Incidente (SCRUM-252 / SCRUM-251)
+  const [incidentTitle, setIncidentTitle] = useState<string>('')
+  const [incidentType, setIncidentType] = useState<IncidentType | ''>('')
+  const [incidentSeverity, setIncidentSeverity] = useState<IncidentSeverity | ''>('')
+  const [incidentDescription, setIncidentDescription] = useState<string>('')
+
   const [fieldError, setFieldError] = useState<string>('')
   const [submitError, setSubmitError] = useState<string>('')
   const [submitting, setSubmitting] = useState<boolean>(false)
@@ -85,10 +109,70 @@ function LogEntryPanel({
     }
   }, [])
 
+  function handleSelectType(nextType: 'EVALUATION' | 'RECOGNITION' | 'INCIDENT') {
+    setEntryType(nextType)
+    setFieldError('')
+    setSubmitError('')
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     setFieldError('')
     setSubmitError('')
+
+    if (entryType === 'INCIDENT') {
+      const trimmedTitle = incidentTitle.trim()
+      const trimmedDescription = incidentDescription.trim()
+
+      if (!trimmedTitle) {
+        setFieldError('Ingresa el título del incidente.')
+        return
+      }
+      if (trimmedTitle.length > 50) {
+        setFieldError('El título puede tener hasta 50 caracteres.')
+        return
+      }
+      if (!incidentType) {
+        setFieldError('Selecciona el tipo de incidente.')
+        return
+      }
+      if (!incidentSeverity) {
+        setFieldError('Selecciona la severidad.')
+        return
+      }
+      if (!trimmedDescription) {
+        setFieldError('Ingresa la descripción del incidente.')
+        return
+      }
+      if (trimmedDescription.length > 200) {
+        setFieldError('La descripción puede tener hasta 200 caracteres.')
+        return
+      }
+
+      setSubmitting(true)
+      try {
+        const api = await getHistoryApi()
+        await api.createIncident(resourceId, {
+          title: trimmedTitle,
+          type: incidentType,
+          severity: incidentSeverity,
+          description: trimmedDescription,
+        })
+        onSaved()
+        onClose()
+      } catch (error: unknown) {
+        if (error instanceof ApiRequestError) {
+          setSubmitError(error.detail || 'No se pudo guardar el incidente.')
+        } else if (error instanceof Error && error.message) {
+          setSubmitError(error.message)
+        } else {
+          setSubmitError('No se pudo guardar el incidente.')
+        }
+      } finally {
+        setSubmitting(false)
+      }
+      return
+    }
 
     const parsedTalentId = Number(talentReviewId)
     const parsedRating = Number(rating)
@@ -168,7 +252,9 @@ function LogEntryPanel({
         <form className="log-entry-drawer__form" onSubmit={(e) => void handleSubmit(e)} noValidate>
           <div className="log-entry-drawer__body">
             <p className="log-entry-drawer__notice" role="note">
-              Información restringida: registra las evaluaciones reportadas por los líderes NPD y se asocian a tu usuario y fecha actual.
+              {entryType === 'INCIDENT'
+                ? 'Información restringida: registra los incidentes reportados por los líderes NPD y se asocian a tu usuario y fecha actual.'
+                : 'Información restringida: registra las evaluaciones reportadas por los líderes NPD y se asocian a tu usuario y fecha actual.'}
             </p>
 
             <div className="log-entry-drawer__type-selector" role="group" aria-label="Tipo de registro">
@@ -176,7 +262,7 @@ function LogEntryPanel({
                 type="button"
                 className={`log-entry-drawer__type-btn${entryType === 'EVALUATION' ? ' is-active' : ''}`}
                 aria-pressed={entryType === 'EVALUATION'}
-                onClick={() => setEntryType('EVALUATION')}
+                onClick={() => handleSelectType('EVALUATION')}
               >
                 Evaluación
               </button>
@@ -190,9 +276,9 @@ function LogEntryPanel({
               </button>
               <button
                 type="button"
-                className="log-entry-drawer__type-btn"
-                disabled
-                title="Próximamente (SCRUM-252)"
+                className={`log-entry-drawer__type-btn${entryType === 'INCIDENT' ? ' is-active' : ''}`}
+                aria-pressed={entryType === 'INCIDENT'}
+                onClick={() => handleSelectType('INCIDENT')}
               >
                 Incidente
               </button>
@@ -281,6 +367,89 @@ function LogEntryPanel({
               </>
             )}
 
+            {entryType === 'INCIDENT' && (
+              <>
+                <div className="log-entry-drawer__field">
+                  <label htmlFor="incident-title">Título *</label>
+                  <input
+                    id="incident-title"
+                    type="text"
+                    maxLength={50}
+                    placeholder="Ej. Ausencia sin aviso en jornada con el cliente"
+                    value={incidentTitle}
+                    onChange={(e) => setIncidentTitle(e.target.value)}
+                  />
+                  <small className="log-entry-drawer__hint">
+                    Máximo 50 caracteres ({incidentTitle.trim().length}/50).
+                  </small>
+                </div>
+
+                <div className="log-entry-drawer__field">
+                  <label htmlFor="incident-type">Tipo de incidente *</label>
+                  <select
+                    id="incident-type"
+                    value={incidentType}
+                    onChange={(e) => setIncidentType(e.target.value as IncidentType | '')}
+                  >
+                    <option value="">Selecciona el tipo de incidente</option>
+                    {INCIDENT_TYPE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="log-entry-drawer__field">
+                  <label htmlFor="incident-severity">Severidad *</label>
+                  <select
+                    id="incident-severity"
+                    value={incidentSeverity}
+                    onChange={(e) => setIncidentSeverity(e.target.value as IncidentSeverity | '')}
+                  >
+                    <option value="">Selecciona la severidad</option>
+                    {INCIDENT_SEVERITY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="log-entry-drawer__field">
+                  <label htmlFor="incident-description">Descripción *</label>
+                  <textarea
+                    id="incident-description"
+                    rows={4}
+                    maxLength={200}
+                    placeholder={
+                      incidentType === 'OTHER'
+                        ? 'Explica el tipo de incidente y el detalle reportado por el líder NPD...'
+                        : 'Detalle del incidente reportado por el líder NPD...'
+                    }
+                    value={incidentDescription}
+                    onChange={(e) => setIncidentDescription(e.target.value)}
+                  />
+                  <small className="log-entry-drawer__hint">
+                    Máximo 200 caracteres ({incidentDescription.trim().length}/200).
+                  </small>
+                </div>
+
+                <div className="log-entry-drawer__field">
+                  <label htmlFor="incident-date-info">Fecha de registro (informativa)</label>
+                  <input
+                    id="incident-date-info"
+                    type="text"
+                    readOnly
+                    value={todayFormatted}
+                  />
+                  <small className="log-entry-drawer__hint">
+                    La fecha oficial se asigna automáticamente al guardar en el sistema.
+                  </small>
+                </div>
+              </>
+            )}
+
             {fieldError && (
               <p className="log-entry-drawer__error" role="alert">
                 {fieldError}
@@ -298,7 +467,11 @@ function LogEntryPanel({
               Cancelar
             </Button>
             <Button type="submit" disabled={submitting}>
-              {submitting ? 'Guardando…' : 'Guardar evaluación'}
+              {submitting
+                ? 'Guardando…'
+                : entryType === 'INCIDENT'
+                  ? 'Guardar incidente'
+                  : 'Guardar evaluación'}
             </Button>
           </footer>
         </form>
