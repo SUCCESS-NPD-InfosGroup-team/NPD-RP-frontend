@@ -20,6 +20,8 @@ import { UsuariosPage } from './pages/Usuarios/UsuariosPage'
 import { AuditoriaPage } from './pages/Auditoria/AuditoriaPage'
 import { CollaboratorTimelinePage } from './pages/Recursos/CollaboratorTimelinePage'
 import { ReporteMensualPage } from './pages/Tablero/ReporteMensualPage'
+import { TableroLayout } from './components/tablero/TableroLayout'
+import { TableroPage } from './pages/Tablero/TableroPage'
 
 export interface AppProps {
   onRegisterResource?: () => void
@@ -41,8 +43,6 @@ function Screen({ roles, item }: Readonly<ScreenProps>) {
     page = <ProjectsPage />
   } else if (item.id === 'arrivals') {
     page = <ArribosProximosPage />
-  } else if (item.id === 'dashboard') {
-    page = <ReporteMensualPage />
   } else if (item.id === 'users') {
     page = <UsuariosPage />
   } else if (item.id === 'audit') {
@@ -84,13 +84,24 @@ export default function App({
           }
         >
           <Route index element={<Navigate to="/recursos" replace />} />
-          {NAVIGATION_ITEMS.map((item) => (
+          {NAVIGATION_ITEMS.filter((item) => item.id !== 'dashboard').map((item) => (
             <Route
               key={item.id}
               path={item.path.slice(1)}
               element={<Screen roles={roles} item={item} />}
             />
           ))}
+          <Route
+            path="tablero"
+            element={
+              <RoleGuard role={roles} screen="dashboard">
+                <TableroLayout />
+              </RoleGuard>
+            }
+          >
+            <Route index element={<TableroPage />} />
+            <Route path="reporte-mensual" element={<ReporteMensualPage />} />
+          </Route>
           <Route
             path="proyectos/:projectId"
             element={
@@ -125,14 +136,6 @@ export default function App({
           <Route
             path="infosweb"
             element={<RoleGuard role={roles} screen="infosweb"><section className="screen" /></RoleGuard>}
-          />
-          <Route
-          path="tablero/reporte-mensual"
-          element={
-            <RoleGuard role={roles} screen="dashboard">
-              <ReporteMensualPage />
-            </RoleGuard>
-          }
           />
           <Route
             path="*"

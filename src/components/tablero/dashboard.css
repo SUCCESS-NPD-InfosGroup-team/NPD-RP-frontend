@@ -6,6 +6,34 @@
   margin-bottom: 16px;
 }
 
+.dashboard-page__tabs {
+  display: flex;
+  gap: 24px;
+  border-bottom: var(--border-width) solid var(--border-default);
+  margin-bottom: var(--space-3);
+}
+
+.dashboard-page__tab {
+  display: inline-flex;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 10px 8px;
+  color: var(--text-secondary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.dashboard-page__tab:focus-visible {
+  outline: var(--focus-width) solid var(--brand-orange-deep);
+  outline-offset: var(--focus-offset);
+}
+
+.dashboard-page__tab--active {
+  border-bottom-color: var(--brand-orange);
+  color: var(--text-primary);
+}
+
 .dashboard-page__header h1 {
   margin: 0;
   color: var(--text-primary);
