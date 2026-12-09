@@ -17,13 +17,20 @@ vi.mock('./pages/Recursos/ResourcesPage', () => ({
 vi.mock('./pages/Recursos/CollaboratorTimelinePage', () => ({
   CollaboratorTimelinePage: () => <h1>Historial del colaborador</h1>,
 }))
+vi.mock('./pages/Tablero/TableroPage', () => ({
+  TableroPage: () => <h2>Resumen de recursos activos y su distribución por cliente</h2>,
+}))
+vi.mock('./pages/Tablero/ReporteMensualPage', () => ({
+  ReporteMensualPage: () => <h2>Reporte mensual de ingresos y salidas</h2>,
+}))
 
 vi.mock('./auth/keycloak', async () => (await import('./test/keycloakMock')).fakeAuthModule)
 
 const routeCases = [
   ['/recursos', 'Recursos'],
   ['/arribos-proximos', 'Arribos próximos'],
-  ['/tablero', 'Tablero — Reporte mensual de ingresos y salidas'],
+  ['/tablero', 'Resumen de recursos activos y su distribución por cliente'],
+  ['/tablero/reporte-mensual', 'Reporte mensual de ingresos y salidas'],
   ['/usuarios', 'Usuarios'],
   ['/avisos', 'Avisos'],
   ['/auditoria', 'Auditoría'],
@@ -108,6 +115,10 @@ describe('App routes', () => {
     renderAtPath('operations-administrator', path)
 
     expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
+    if (path.startsWith('/tablero')) {
+      expect(screen.getByRole('heading', { name: 'Tablero' })).toBeInTheDocument()
+      expect(screen.getByRole('tablist', { name: 'Secciones del Tablero' })).toBeInTheDocument()
+    }
     expect(screen.getByRole('navigation', { name: 'Navegación principal' }))
       .toBeInTheDocument()
     expect(screen.getByRole('contentinfo', { name: 'Estado de operaciones' }))
@@ -129,6 +140,22 @@ describe('App routes', () => {
     expect(screen.getByRole('heading', { name: 'Recursos' })).toBeInTheDocument()
   })
 
+  it('navigates between the dashboard tabs', async () => {
+    renderAtPath('operations-administrator', '/tablero')
+
+    expect(screen.getByRole('tab', { name: 'Resumen' })).toHaveAttribute('aria-current', 'page')
+    await userEvent.click(screen.getByRole('tab', { name: 'Reporte mensual' }))
+    expect(await screen.findByRole('heading', { name: 'Reporte mensual de ingresos y salidas' }))
+      .toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Reporte mensual' })).toHaveAttribute('aria-current', 'page')
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Resumen' }))
+    expect(await screen.findByRole('heading', {
+      name: 'Resumen de recursos activos y su distribución por cliente',
+    })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Resumen' })).toHaveAttribute('aria-current', 'page')
+  })
+
   it('renders nonfunctional controls without connected implementations', () => {
     renderAtPath('operations-administrator', '/recursos')
 
@@ -142,6 +169,7 @@ describe('App routes', () => {
 
   it.each([
     ['guest', '/tablero'],
+    ['guest', '/tablero/reporte-mensual'],
     ['guest', '/usuarios'],
     ['guest', '/avisos'],
     ['customer-success', '/usuarios'],
