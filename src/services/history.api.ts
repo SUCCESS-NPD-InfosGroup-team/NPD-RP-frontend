@@ -6,12 +6,14 @@ import type {
   AuditLogFilters,
   AuditLogPage,
   LogEvaluationRequest,
+  LogIncidentRequest,
   TimelineApiResponse,
   TimelineEntry,
   TimelineFilters,
   TimelinePage,
   TimelineSummary,
 } from './history.types'
+
 
 export const TIMELINE_PAGE_SIZE = 25
 
@@ -94,6 +96,15 @@ export const historyApi = {
   async createEvaluation(resourceId: number | string, payload: LogEvaluationRequest): Promise<TimelineEntry> {
     return read<TimelineEntry>(
       await apiFetch('history', `/resources/${encodeURIComponent(String(resourceId))}/evaluations`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    )
+  },
+  
+  async createIncident(resourceId: number | string, payload: LogIncidentRequest): Promise<TimelineEntry> {
+    return read<TimelineEntry>(
+      await apiFetch('history', `/resources/${encodeURIComponent(String(resourceId))}/incidents`, {
         method: 'POST',
         body: JSON.stringify(payload),
       }),

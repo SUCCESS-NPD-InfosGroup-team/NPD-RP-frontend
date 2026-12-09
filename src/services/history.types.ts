@@ -62,7 +62,7 @@ export interface TimelineEvaluationDetail {
 }
 
 export interface TimelineIncidentDetail {
-  type: string | null
+  type: IncidentType | null
   severity: IncidentSeverity
 }
 
@@ -179,4 +179,13 @@ export interface LogEvaluationRequest {
   rating: number
   feedbackSource?: string | null
   description?: string | null
+}
+
+export type IncidentType = 'ATTENDANCE' | 'CONDUCT' | 'WORK_QUALITY' | 'OTHER'
+
+export interface LogIncidentRequest{
+  title: string
+  type: IncidentType
+  severity: IncidentSeverity
+  description: string
 }
