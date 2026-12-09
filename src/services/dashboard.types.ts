@@ -1,3 +1,5 @@
+import type { ArrivalEvent } from './arrivals.types'
+
 export interface DashboardIndicators {
   activeResources: number
   clients: number
@@ -27,10 +29,18 @@ export interface RoleResources {
   resources: number
 }
 
+/** Window of the «Vencimientos próximos» panel: today to today + 30 days, both included */
+export const UPCOMING_ENDS_WINDOW_DAYS = 30
+
 export interface DashboardSummary {
   indicators: DashboardIndicators
   clients: ClientResources[]
   statuses: CategoryResources[]
   situations: CategoryResources[]
   roles: RoleResources[]
+  /**
+   * «Vencimientos próximos» (HE-07-HU-03, SCRUM-260): contract, assignment and probation ends of the
+   * next 30 days, nearest first. Same rows as «Arribos próximos»; its size is `indicators.dueIn30Days`.
+   */
+  upcomingEnds: ArrivalEvent[]
 }
