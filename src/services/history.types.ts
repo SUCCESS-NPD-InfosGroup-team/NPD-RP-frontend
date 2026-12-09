@@ -189,3 +189,8 @@ export interface LogIncidentRequest{
   severity: IncidentSeverity
   description: string
 }
+
+export interface LogRecognitionRequest {
+  title: string
+  description: string
+}

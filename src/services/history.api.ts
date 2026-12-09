@@ -7,6 +7,7 @@ import type {
   AuditLogPage,
   LogEvaluationRequest,
   LogIncidentRequest,
+  LogRecognitionRequest,
   TimelineApiResponse,
   TimelineEntry,
   TimelineFilters,
@@ -105,6 +106,18 @@ export const historyApi = {
   async createIncident(resourceId: number | string, payload: LogIncidentRequest): Promise<TimelineEntry> {
     return read<TimelineEntry>(
       await apiFetch('history', `/resources/${encodeURIComponent(String(resourceId))}/incidents`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    )
+  },
+
+  async createRecognition(
+    resourceId: number | string,
+    payload: LogRecognitionRequest,
+  ): Promise<TimelineEntry> {
+    return read<TimelineEntry>(
+      await apiFetch('history', `/resources/${encodeURIComponent(String(resourceId))}/recognitions`, {
         method: 'POST',
         body: JSON.stringify(payload),
       }),

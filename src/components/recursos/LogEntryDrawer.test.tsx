@@ -37,6 +37,7 @@ const baseSummary: TimelineSummary = {
 describe('LogEntryDrawer', () => {
   const createEvaluation = vi.fn()
   const createIncident = vi.fn()
+  const createRecognition = vi.fn()
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -82,6 +83,24 @@ describe('LogEntryDrawer', () => {
         { id: 3, name: 'Supera expectativas' },
       ],
     } as never)
+
+    createRecognition.mockResolvedValue({
+  id: 103,
+  type: 'RECOGNITION',
+  date: '2026-12-09',
+  title: 'Liderazgo en liberación',
+  description: 'Aseguró el despliegue sin incidentes.',
+  loggedBy: 'Admin',
+  loggedAt: '2026-12-09T12:00:00Z',
+  evaluation: null,
+  incident: null,
+  roleChange: null,
+})
+vi.mocked(getHistoryApi).mockResolvedValue({
+  createEvaluation,
+  createRecognition,
+  createIncident,
+} as never)
   })
 
   it('does not render when closed', () => {
@@ -283,6 +302,82 @@ describe('LogEntryDrawer', () => {
     fireEvent.change(screen.getByLabelText('Severidad *'), { target: { value: 'HIGH' } })
     fireEvent.change(screen.getByLabelText('Descripción *'), { target: { value: 'Detalle del caso' } })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar incidente' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'El colaborador está de Baja: no se pueden registrar entradas en su historial. No se guardó nada.',
+    )
+  })
+
+  it('validates required fields and submits a valid recognition', async () => {
+    const onClose = vi.fn()
+    const onSaved = vi.fn()
+
+    render(
+      <LogEntryDrawer
+        open
+        resourceId="1045"
+        resourceName="Ana Torres"
+        summary={baseSummary}
+        onClose={onClose}
+        onSaved={onSaved}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reconocimiento' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar reconocimiento' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ingresa el título del reconocimiento.',
+    )
+    expect(createRecognition).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Título *'), {
+      target: { value: '  Liderazgo en liberación  ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar reconocimiento' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ingresa la descripción del reconocimiento.',
+    )
+
+    fireEvent.change(screen.getByLabelText('Descripción *'), {
+      target: { value: '  Aseguró el despliegue sin incidentes.  ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar reconocimiento' }))
+
+    await waitFor(() => {
+      expect(createRecognition).toHaveBeenCalledWith('1045', {
+        title: 'Liderazgo en liberación',
+        description: 'Aseguró el despliegue sin incidentes.',
+      })
+    })
+    expect(onSaved).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows API error detail when saving a recognition fails', async () => {
+    createRecognition.mockRejectedValueOnce(
+      new ApiRequestError({
+        status: 409,
+        code: 'COLLABORATOR_TERMINATED',
+        detail: 'El colaborador está de Baja: no se pueden registrar entradas en su historial. No se guardó nada.',
+      }),
+    )
+
+    render(
+      <LogEntryDrawer
+        open
+        resourceId="1045"
+        resourceName="Ana Torres"
+        summary={baseSummary}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reconocimiento' }))
+    fireEvent.change(screen.getByLabelText('Título *'), { target: { value: 'Reconocimiento clave' } })
+    fireEvent.change(screen.getByLabelText('Descripción *'), { target: { value: 'Detalle del aporte' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar reconocimiento' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'El colaborador está de Baja: no se pueden registrar entradas en su historial. No se guardó nada.',
