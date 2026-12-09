@@ -5,6 +5,12 @@ import { getDashboardApi } from '../../services/dashboard'
 import type { DashboardApi } from '../../services/dashboard.api'
 import type { DashboardSummary } from '../../services/dashboard.types'
 import { DashboardSummarySection } from './DashboardSummarySection'
+import { MemoryRouter } from 'react-router-dom'
+
+// The «Vencimientos próximos» panel links to Arribos, so the section needs a router
+function renderSection() {
+  return render(<MemoryRouter><DashboardSummarySection /></MemoryRouter>)
+}
 
 vi.mock('../../services/dashboard', () => ({ getDashboardApi: vi.fn() }))
 
@@ -39,14 +45,14 @@ afterEach(() => vi.resetAllMocks())
 describe('DashboardSummarySection', () => {
   it('shows loading while the API selector is pending', () => {
     mockedGetDashboardApi.mockReturnValue(new Promise<DashboardApi>(() => {}))
-    render(<DashboardSummarySection />)
+    renderSection()
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando Tablero')
   })
 
   it('renders the KPI values, full client names, and no-project count', async () => {
     mockedGetDashboardApi.mockResolvedValue(mockSummary(summary))
-    render(<DashboardSummarySection />)
+    renderSection()
 
     expect(await screen.findByText('Recursos activos')).toBeInTheDocument()
     expect(screen.getByText('30')).toBeInTheDocument()
@@ -83,7 +89,7 @@ describe('DashboardSummarySection', () => {
       upcomingEnds: [],
     }
     mockedGetDashboardApi.mockResolvedValue(mockSummary(emptySummary))
-    render(<DashboardSummarySection />)
+    renderSection()
 
     expect(await screen.findByText('No hay clientes con colaboradores.')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Recursos por cliente. No hay clientes con colaboradores.' }))
@@ -95,7 +101,7 @@ describe('DashboardSummarySection', () => {
     mockedGetDashboardApi
       .mockRejectedValueOnce(new Error('Private backend failure'))
       .mockResolvedValueOnce(mockSummary(summary))
-    render(<DashboardSummarySection />)
+    renderSection()
 
     expect(await screen.findByText('No se pudo cargar el Tablero.')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Recursos por estado' })).not.toBeInTheDocument()
@@ -116,12 +122,35 @@ describe('DashboardSummarySection', () => {
         throw new ApiRequestError({ status: 403, code: 'FORBIDDEN', detail: 'FORBIDDEN' })
       },
     })
-    render(<DashboardSummarySection />)
+    renderSection()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No tienes permiso para ver el Tablero')
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Recursos por estado' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Recursos por situación' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Recursos por rol' })).not.toBeInTheDocument()
+  })
+
+  it('shows the upcoming ends panel with the rows of the summary (SCRUM-261)', async () => {
+    mockedGetDashboardApi.mockResolvedValue(mockSummary({
+      ...summary,
+      upcomingEnds: [{
+        id: 'PROBATION_END-41',
+        type: 'PROBATION_END',
+        date: '2026-12-20',
+        daysRemaining: 11,
+        resource: { id: '41', employeeNumber: '1088', name: 'Iván Castrellón', clientRole: null },
+        resourceCount: 1,
+        client: 'TIGO',
+        project: 'Tigo',
+        leader: null,
+        notice: { status: 'NONE', audience: null, stage: null, date: null },
+      }],
+    }))
+    renderSection()
+
+    const panel = await screen.findByRole('region', { name: /Vencimientos próximos/ })
+    expect(within(panel).getByText('Iván Castrellón')).toBeInTheDocument()
+    expect(within(panel).getByRole('link', { name: 'Ver todos en Arribos' })).toHaveAttribute('href', '/arribos-proximos')
   })
 })

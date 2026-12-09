@@ -4,6 +4,7 @@ import { RoleChart } from './RoleChart'
 import { ResourcesByClientChart } from './ResourcesByClientChart'
 import { SituationChart } from './SituationChart'
 import { StatusChart } from './StatusChart'
+import { UpcomingEndsPanel } from './UpcomingEndsPanel'
 import { useDashboardSummary } from './useDashboardSummary'
 
 export function DashboardSummarySection() {
@@ -40,6 +41,7 @@ export function DashboardSummarySection() {
           />
         </div>
       </div>
+      <UpcomingEndsPanel ends={state.summary.upcomingEnds} />
     </section>
   )
 }

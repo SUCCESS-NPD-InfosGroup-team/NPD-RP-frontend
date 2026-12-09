@@ -128,6 +128,28 @@ interface Handler {
   reply: (match: RegExpExecArray, params: URLSearchParams, body: unknown) => Reply
 }
 
+const NO_NOTICE = { status: 'NONE', audience: null, stage: null, date: null }
+
+/** Ends of the next 30 days as GET /insights/dashboard/summary sends them, nearest first */
+export const UPCOMING_ENDS = [
+  {
+    id: 'PROBATION_END-41', type: 'PROBATION_END', date: addDays(3), daysRemaining: 3,
+    resource: { id: 41, employeeNumber: '1088', name: 'Iván Castrellón', clientRole: 'QA Funcional' }, resourceCount: 1,
+    client: { id: 7, name: 'TIGO' }, project: { id: 15, name: 'Tigo' }, leader: { id: 755, name: 'Lorena Batista' }, notice: NO_NOTICE,
+  },
+  {
+    id: 'CONTRACT_END-22', type: 'CONTRACT_END', date: addDays(24), daysRemaining: 24,
+    resource: null, resourceCount: 2,
+    client: { id: 2, name: 'BANESCO' }, project: { id: 22, name: 'Programa de automatización (DEYEL)' }, leader: null, notice: NO_NOTICE,
+  },
+]
+
+function addDays(days: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
 export interface ApiCall {
   method: string
   path: string
@@ -141,6 +163,8 @@ export class FakeApi {
   readonly unhandled: string[] = []
   private failures: { match: RegExp; status: number; body: unknown; times: number }[] = []
   private delays: { match: RegExp; ms: number }[] = []
+  /** `upcomingEnds` of the Tablero summary (SCRUM-260); a test can replace it before opening the page */
+  upcomingEnds: unknown[] = UPCOMING_ENDS
 
   constructor(resources = buildResources()) {
     this.resources = resources
@@ -385,6 +409,23 @@ export class FakeApi {
     }
   }
 
+  /** Tablero summary (SCRUM-256 and SCRUM-260): the «Vencen en 30 días» card is the number of ends */
+  private dashboardSummary() {
+    return {
+      indicators: {
+        activeResources: 130,
+        clients: 2,
+        activeProjects: 3,
+        internalClients: [],
+        dueIn30Days: this.upcomingEnds.length,
+        withoutClientRole: 0,
+        withoutClientRolePercent: 0,
+      },
+      clients: CLIENTS.filter((client) => client.active).map((client) => ({ id: client.id, name: client.name, internal: false, resources: 65 })),
+      upcomingEnds: this.upcomingEnds,
+    }
+  }
+
   private clientProjects(clientId: string): Reply {
     const items = PROJECTS.filter((project) => project.clientId === Number(clientId) && project.active).map((project) => ({
       id: project.id,
@@ -434,6 +475,7 @@ export class FakeApi {
     },
     { method: 'GET', path: /^\/planner\/projects\/kpis$/, reply: () => ({ status: 200, body: { activeResources: 130, activeProjects: 3, activeClients: 2, endingSoon: 0 } }) },
     { method: 'GET', path: /^\/history\/resources\/\d+\/last-change$/, reply: () => ({ status: 204, body: undefined }) },
+    { method: 'GET', path: /^\/insights\/dashboard\/summary$/, reply: () => ({ status: 200, body: this.dashboardSummary() }) },
     { method: 'GET', path: /^\/planner\/operations-status$/, reply: () => ({ status: 200, body: {} }) },
     {
       method: 'GET',
