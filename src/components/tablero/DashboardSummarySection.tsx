@@ -1,6 +1,9 @@
 import './dashboard.css'
 import { DashboardCards } from './DashboardCards'
+import { RoleChart } from './RoleChart'
 import { ResourcesByClientChart } from './ResourcesByClientChart'
+import { SituationChart } from './SituationChart'
+import { StatusChart } from './StatusChart'
 import { useDashboardSummary } from './useDashboardSummary'
 
 export function DashboardSummarySection() {
@@ -26,7 +29,14 @@ export function DashboardSummarySection() {
   return (
     <section className="dashboard-summary">
       <DashboardCards indicators={state.summary.indicators} />
-      <ResourcesByClientChart summary={state.summary} />
+      <div className="dashboard-charts">
+        <ResourcesByClientChart summary={state.summary} />
+        <div className="dashboard-charts__composition">
+          <StatusChart data={state.summary.statuses} />
+          <SituationChart data={state.summary.situations} />
+          <RoleChart data={state.summary.roles} />
+        </div>
+      </div>
     </section>
   )
 }
