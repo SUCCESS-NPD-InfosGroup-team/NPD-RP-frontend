@@ -5,7 +5,9 @@ import { ApiRequestError } from './projects.types'
 import type {
   AuditLogFilters,
   AuditLogPage,
+  LogEvaluationRequest,
   TimelineApiResponse,
+  TimelineEntry,
   TimelineFilters,
   TimelinePage,
   TimelineSummary,
@@ -85,6 +87,16 @@ export const historyApi = {
   async getTimelineSummary(resourceId: number | string): Promise<TimelineSummary> {
     return read<TimelineSummary>(
       await apiFetch('history', `/resources/${encodeURIComponent(String(resourceId))}/timeline/summary`),
+    )
+  },
+
+  // Importa LogEvaluationRequest y TimelineEntry desde './history.types'
+  async createEvaluation(resourceId: number | string, payload: LogEvaluationRequest): Promise<TimelineEntry> {
+    return read<TimelineEntry>(
+      await apiFetch('history', `/resources/${encodeURIComponent(String(resourceId))}/evaluations`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
     )
   },
 }
