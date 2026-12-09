@@ -17,8 +17,22 @@ function formatPeriodLabel(period: string): string {
   return `${MONTH_NAMES[monthIndex]} ${year}`
 }
 
+function sanitizeErrorMessage(message: string | null | undefined, fallback: string): string {
+  if (!message) return fallback
+  const trimmed = message.trim()
+  if (!trimmed || /no static resource|\/?api\/v\d+\//i.test(trimmed)) {
+    return fallback
+  }
+  return trimmed
+}
+
 function getErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message) return error.message
+  if (error instanceof Error && error.message) {
+    return sanitizeErrorMessage(error.message, fallback)
+  }
+  if (typeof error === 'string') {
+    return sanitizeErrorMessage(error, fallback)
+  }
   return fallback
 }
 
@@ -256,8 +270,10 @@ export function ReporteMensualPage() {
               {isSelectedFailed ? (
                 <div role="alert" className="error-banner">
                   <p>
-                    {selectedSummary?.error ||
-                      'La generación automática de este reporte falló.'}
+                    {sanitizeErrorMessage(
+                      selectedSummary?.error,
+                      'La generación automática de este reporte falló.',
+                    )}
                   </p>
                 </div>
               ) : loadingDetail ? (
