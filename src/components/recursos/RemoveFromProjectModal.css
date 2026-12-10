@@ -1,0 +1,28 @@
+.remove-from-project {
+  width: min(100%, 440px);
+}
+
+.remove-from-project__body {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.remove-from-project .ui-field {
+  width: 100%;
+}
+
+.remove-from-project__intro {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-detail);
+}
+
+.remove-from-project__error {
+  margin: 0;
+  color: var(--state-danger);
+  font-size: var(--fs-detail);
+}
+
+.remove-from-project .ui-modal__actions {
+  margin-top: var(--space-5);
+}

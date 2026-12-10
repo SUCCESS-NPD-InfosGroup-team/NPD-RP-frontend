@@ -125,6 +125,16 @@ export async function searchRecursos(
   return data
 }
 
+/**
+ * Cuántos líderes NPD sin proyecto cumplen los filtros (SCRUM-242, CA-17): no son colaboradores,
+ * así que el encabezado de Recursos los cuenta aparte.
+ */
+export async function countNpdLeads(filters: Filters): Promise<number> {
+  if (filters.situacion && filters.situacion !== 'Todos' && filters.situacion !== 'LIDER_NPD') return 0
+  const data = await fetchRawPage({ ...filters, situacion: 'LIDER_NPD' }, 1, 1)
+  return data.page.totalElements
+}
+
 /** Tamaño máximo de página que acepta el backend (spring.data.web.pageable.max-page-size) */
 export const MAX_PAGE_SIZE = 100
 

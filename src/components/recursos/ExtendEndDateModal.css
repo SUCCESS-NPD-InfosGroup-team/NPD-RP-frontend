@@ -1,0 +1,39 @@
+.extend-end-date {
+  width: min(100%, 440px);
+}
+
+.extend-end-date__body {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.extend-end-date .ui-field {
+  width: 100%;
+}
+
+.extend-end-date__indefinite {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-primary);
+  font-size: var(--fs-detail);
+  cursor: pointer;
+}
+
+.extend-end-date__indefinite input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--brand-orange-deep);
+}
+
+.extend-end-date__error {
+  margin: 0;
+  color: var(--state-danger);
+  font-size: var(--fs-detail);
+}
+
+.extend-end-date .ui-modal__actions {
+  margin-top: var(--space-5);
+}

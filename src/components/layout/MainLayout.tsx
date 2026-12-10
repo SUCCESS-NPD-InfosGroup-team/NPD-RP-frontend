@@ -12,8 +12,6 @@ import {
   PlusIcon,
   PlaneIcon,
   ShieldIcon,
-  SunIcon,
-  SyncIcon,
 } from '../icons'
 import {
   canAccessNavigationItem,
@@ -25,6 +23,7 @@ import type { OperationsStatus } from '../../types'
 import { ProjectPickerDrawer } from '../recursos/ProjectPickerDrawer'
 import {
   registerNavigationState,
+  NPD_LEAD_REGISTER_PATH,
   registerResourcePath,
   type ProjectChoice,
   type RegisterResourceOutletContext,
@@ -47,11 +46,9 @@ const iconById: Record<NavigationItemId, ComponentType> = {
   projects: FolderIcon,
   arrivals: PlaneIcon,
   dashboard: ChartIcon,
-  vacations: SunIcon,
   users: ShieldIcon,
   notifications: BellIcon,
   audit: ShieldIcon,
-  infosweb: SyncIcon,
 }
 
 export function MainLayout({
@@ -118,9 +115,6 @@ export function MainLayout({
                   >
                     <Icon aria-hidden="true" />
                     <span>{label}</span>
-                    {id === 'infosweb' && (
-                      <span className="development-badge">En desarrollo</span>
-                    )}
                   </NavLink>
                 </li>
               )
@@ -179,6 +173,10 @@ export function MainLayout({
           open={registerOpen}
           canCreateProjects
           onContinue={continueRegister}
+          onRegisterNpdLead={() => {
+            setRegisterOpen(false)
+            navigate(NPD_LEAD_REGISTER_PATH)
+          }}
           onClose={() => setRegisterOpen(false)}
         />
       )}

@@ -4,6 +4,7 @@ import type { ResourceLastChange, ResourceResponse } from '../services/resources
 
 interface ResourceDetailState {
   resource: ResourceResponse | undefined
+  replaceResource: (resource: ResourceResponse) => void
   lastChange: ResourceLastChange | null | undefined
   loading: boolean
   error: unknown
@@ -20,6 +21,7 @@ export function useResourceDetail(id: number | string | null): ResourceDetailSta
   const [reload, setReload] = useState(0)
 
   const refetch = useCallback(() => setReload((value) => value + 1), [])
+  const replaceResource = useCallback((nextResource: ResourceResponse) => setResource(nextResource), [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -38,7 +40,6 @@ export function useResourceDetail(id: number | string | null): ResourceDetailSta
       setLoading(true)
       setError(undefined)
       setLastChangeError(undefined)
-      setResource(undefined)
       setLastChange(undefined)
 
       try {
@@ -68,5 +69,5 @@ export function useResourceDetail(id: number | string | null): ResourceDetailSta
     }
   }, [id, reload])
 
-  return { resource, lastChange, loading, error, lastChangeError, refetch }
+  return { resource, replaceResource, lastChange, loading, error, lastChangeError, refetch }
 }

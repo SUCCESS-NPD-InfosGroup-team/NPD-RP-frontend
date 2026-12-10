@@ -58,7 +58,9 @@ export interface RecursoApi {
   clientRole: string | null;
   leader: { id: number; name: string } | null;
   status: string | { code: string; label: string };
-  /** ASIGNADO, PENDIENTE_CONFIRMACION o SIN_PROYECTO. */
+  /** Marcado como líder NPD (SCRUM-242): sin proyecto va en su propio grupo, no en «Sin proyecto». */
+  npdLead?: boolean;
+  /** ASIGNADO, PENDIENTE_CONFIRMACION, SIN_PROYECTO o LIDER_NPD. */
   situation: { code: string; label: string };
   hireDate: string | null;
   onProbation: boolean;

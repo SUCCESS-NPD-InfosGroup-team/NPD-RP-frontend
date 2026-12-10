@@ -2,7 +2,21 @@ import { apiFetch } from './api'
 import { read } from './projects.api'
 import type { ApiError } from './projects.types'
 import { ApiRequestError } from './projects.types'
-import type { AuditLogFilters, AuditLogPage } from './history.types'
+import type {
+  AuditLogFilters,
+  AuditLogPage,
+  LogEvaluationRequest,
+  LogIncidentRequest,
+  LogRecognitionRequest,
+  TimelineApiResponse,
+  TimelineEntry,
+  TimelineFilters,
+  TimelinePage,
+  TimelineSummary,
+} from './history.types'
+
+
+export const TIMELINE_PAGE_SIZE = 25
 
 interface ApiAuditLogEntry {
   id: number
@@ -33,6 +47,16 @@ export function buildAuditLogQuery(filters: AuditLogFilters = {}, page = 1): str
   return params.toString()
 }
 
+export function buildTimelineQuery(filters: TimelineFilters = {}, page = 1): string {
+  const params = new URLSearchParams()
+  if (filters.type) params.set('type', filters.type)
+  if (filters.from) params.set('from', filters.from)
+  if (filters.to) params.set('to', filters.to)
+  params.set('page', String(Math.max(page - 1, 0)))
+  params.set('size', String(TIMELINE_PAGE_SIZE))
+  return params.toString()
+}
+
 export const historyApi = {
   async listAuditLog(resourceId: number | string, filters: AuditLogFilters = {}, page = 1): Promise<AuditLogPage> {
     const response = await read<ApiAuditLogResponse>(await apiFetch('history', `/resources/${encodeURIComponent(String(resourceId))}/audit-log?${buildAuditLogQuery(filters, page)}`))
@@ -47,6 +71,57 @@ export const historyApi = {
       actors: response.actors,
       fields: response.fields,
     }
+  },
+  async listTimeline(resourceId: number | string, filters: TimelineFilters = {}, page = 1): Promise<TimelinePage> {
+    const response = await read<TimelineApiResponse>(
+      await apiFetch(
+        'history',
+        `/resources/${encodeURIComponent(String(resourceId))}/timeline?${buildTimelineQuery(filters, page)}`,
+      ),
+    )
+    return {
+      ...response,
+      page: {
+        ...response.page,
+        number: response.page.number + 1,
+      },
+    }
+  },
+  async getTimelineSummary(resourceId: number | string): Promise<TimelineSummary> {
+    return read<TimelineSummary>(
+      await apiFetch('history', `/resources/${encodeURIComponent(String(resourceId))}/timeline/summary`),
+    )
+  },
+
+  // Importa LogEvaluationRequest y TimelineEntry desde './history.types'
+  async createEvaluation(resourceId: number | string, payload: LogEvaluationRequest): Promise<TimelineEntry> {
+    return read<TimelineEntry>(
+      await apiFetch('history', `/resources/${encodeURIComponent(String(resourceId))}/evaluations`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    )
+  },
+  
+  async createIncident(resourceId: number | string, payload: LogIncidentRequest): Promise<TimelineEntry> {
+    return read<TimelineEntry>(
+      await apiFetch('history', `/resources/${encodeURIComponent(String(resourceId))}/incidents`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    )
+  },
+
+  async createRecognition(
+    resourceId: number | string,
+    payload: LogRecognitionRequest,
+  ): Promise<TimelineEntry> {
+    return read<TimelineEntry>(
+      await apiFetch('history', `/resources/${encodeURIComponent(String(resourceId))}/recognitions`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    )
   },
 }
 

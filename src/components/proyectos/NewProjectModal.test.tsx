@@ -109,10 +109,64 @@ describe('NewProjectModal', () => {
     expect(onCreated).toHaveBeenCalledWith({ id: 'project-4' })
   })
 
-  it('hides the add-members action until the registration route exists', () => {
+  it('hides the add-members action when the caller does not opt in', () => {
     render(<NewProjectModal open clients={[]} onCreated={vi.fn()} onClose={vi.fn()} />)
 
     expect(screen.queryByRole('button', { name: 'Crear y agregar colaboradores' })).not.toBeInTheDocument()
+  })
+
+  it('creates a project and requests collaborator assignment only after success', async () => {
+    const project = { id: 'project-5' }
+    const createProject = vi.fn().mockResolvedValue(project)
+    vi.mocked(getProjectsApi).mockResolvedValue({
+      createProject,
+      listProjects: vi.fn(),
+      listClients: vi.fn(),
+      listClientProjects: vi.fn(),
+    })
+    const onCreated = vi.fn()
+    const onCreatedWithCollaborators = vi.fn()
+    render(
+      <NewProjectModal
+        open
+        clients={[{ id: 'client-1', name: 'Aurora', isInternal: false, active: true }]}
+        onCreated={onCreated}
+        onCreatedWithCollaborators={onCreatedWithCollaborators}
+        onClose={vi.fn()}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Cliente *'), { target: { value: 'client-1' } })
+    fireEvent.change(screen.getByLabelText('Nombre del proyecto *'), { target: { value: 'Nuevo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Crear y agregar colaboradores' }))
+
+    await waitFor(() => expect(onCreatedWithCollaborators).toHaveBeenCalledWith(project))
+    expect(onCreated).toHaveBeenCalledWith(project)
+  })
+
+  it('keeps the modal open and does not request assignment when creation fails', async () => {
+    vi.mocked(getProjectsApi).mockResolvedValue({
+      createProject: vi.fn().mockRejectedValue(new Error('offline')),
+      listProjects: vi.fn(),
+      listClients: vi.fn(),
+      listClientProjects: vi.fn(),
+    })
+    const onCreatedWithCollaborators = vi.fn()
+    render(
+      <NewProjectModal
+        open
+        clients={[{ id: 'client-1', name: 'Aurora', isInternal: false, active: true }]}
+        onCreated={vi.fn()}
+        onCreatedWithCollaborators={onCreatedWithCollaborators}
+        onClose={vi.fn()}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Cliente *'), { target: { value: 'client-1' } })
+    fireEvent.change(screen.getByLabelText('Nombre del proyecto *'), { target: { value: 'Nuevo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Crear y agregar colaboradores' }))
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(onCreatedWithCollaborators).not.toHaveBeenCalled()
   })
 
   it('resets the form when closed and reopened', () => {

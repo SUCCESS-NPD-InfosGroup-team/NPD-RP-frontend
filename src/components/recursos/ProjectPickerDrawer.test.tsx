@@ -168,3 +168,33 @@ describe('ProjectPickerDrawer', () => {
     expect(onClose).toHaveBeenCalledTimes(3)
   })
 })
+
+describe('ProjectPickerDrawer «Registrar Líder NPD» (SCRUM-242)', () => {
+  function setupLead() {
+    vi.mocked(getProjectsApi).mockResolvedValue({
+      listActiveProjects: vi.fn().mockResolvedValue(projects),
+      listClients: vi.fn().mockResolvedValue([]),
+    } as unknown as ProjectsApi)
+    const onContinue = vi.fn()
+    const onRegisterNpdLead = vi.fn()
+    render(<ProjectPickerDrawer open canCreateProjects onContinue={onContinue} onRegisterNpdLead={onRegisterNpdLead} onClose={vi.fn()} />)
+    return { onContinue, onRegisterNpdLead }
+  }
+
+  it('goes to the lead registration instead of choosing a project (CA-16)', async () => {
+    const { onContinue, onRegisterNpdLead } = setupLead()
+    await screen.findByRole('region', { name: 'BANESCO' })
+    expect(within(drawer()).getByText(/Para dar de alta a un líder/)).toBeInTheDocument()
+    fireEvent.click(within(drawer()).getByRole('radio', { name: /Registrar Líder NPD/ }))
+    expect(within(drawer()).getAllByText('Registrar Líder NPD').length).toBeGreaterThan(1)
+    fireEvent.click(continueButton())
+    expect(onRegisterNpdLead).toHaveBeenCalled()
+    expect(onContinue).not.toHaveBeenCalled()
+  })
+
+  it('is not offered when the drawer only changes a project', async () => {
+    setup()
+    await screen.findByRole('region', { name: 'BANESCO' })
+    expect(within(drawer()).queryByRole('radio', { name: /Registrar Líder NPD/ })).not.toBeInTheDocument()
+  })
+})

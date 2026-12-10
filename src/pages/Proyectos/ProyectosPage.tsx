@@ -9,12 +9,15 @@ import { PlusIcon } from '../../components/icons'
 import { ProjectsTable } from '../../components/proyectos/ProjectsTable'
 import { NewProjectModal } from '../../components/proyectos/NewProjectModal'
 import { ProjectExportModal } from '../../components/proyectos/ProjectExportModal'
+import { BulkAssignmentPanel } from '../../components/recursos/BulkAssignmentPanel'
+import { useBulkAssign, type BulkAssignProject } from '../../hooks/useBulkAssign'
+import type { BulkAssignmentResponse } from '../../services/bulkAssignment.types'
 import type { Client, Project } from '../../services/projects.types'
 import { getProjectsApi } from '../../services/projects'
 import { getResourcesApi } from '../../services/resources'
 import { projectDetailApi } from '../../services/projectDetail.api'
 import type { CatalogItem } from '../../services/resources.types'
-import { canCreateProjects } from '../../components/layout/roleNavigation'
+import { canDo } from '../../config/permissionMatrix'
 import {
   downloadSpreadsheet,
   fetchAllPages,
@@ -71,6 +74,11 @@ export function ProjectsPage() {
   const [includeInactive, setIncludeInactive] = useState(false)
   const [page, setPage] = useState(1)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
+  const [assignmentOpen, setAssignmentOpen] = useState(false)
+  const [assignmentProject, setAssignmentProject] = useState<BulkAssignProject>()
+  const [assignmentError, setAssignmentError] = useState('')
+  const [assignmentConfirmation, setAssignmentConfirmation] = useState('')
+  const assignment = useBulkAssign()
   const [highlightedProjectId, setHighlightedProjectId] = useState<string>()
   const [reactivatingProjectId, setReactivatingProjectId] = useState<string>()
   const [reactivationError, setReactivationError] = useState('')
@@ -98,7 +106,8 @@ export function ProjectsPage() {
     api,
     refetch,
   } = useProjects(filters)
-  const canManageProjects = canCreateProjects(roles)
+  const canManageProjects = canDo(roles, 'projects-create-edit')
+  const canAssignCollaborators = canDo(roles, 'projects-assign-collaborators')
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -249,6 +258,46 @@ export function ProjectsPage() {
       ? current
       : [...current, { ...project.client, active: true }])
     setHighlightedProjectId(project.id)
+    void refetch()
+  }
+
+  function toAssignmentProject(project: Project): BulkAssignProject | undefined {
+    const id = Number(project.id)
+    const clientId = Number(project.client.id)
+    if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(clientId) || clientId <= 0) {
+      setAssignmentError('No se pudo abrir la asignación porque el proyecto no tiene un identificador válido.')
+      return undefined
+    }
+    return {
+      id,
+      name: project.name,
+      client: { id: clientId, name: project.client.name },
+      teamSize: project.teamSize,
+      contractEndDate: project.contractEnd,
+    }
+  }
+
+  function openAssignment(project: Project): void {
+    const target = toAssignmentProject(project)
+    if (!target) return
+    setAssignmentError('')
+    setAssignmentConfirmation('')
+    setAssignmentProject(target)
+    setAssignmentOpen(true)
+  }
+
+  function handleCreatedWithCollaborators(project: Project): void {
+    const target = toAssignmentProject(project)
+    if (!target) return
+    setAssignmentProject(target)
+    setAssignmentConfirmation('')
+    setAssignmentOpen(true)
+  }
+
+  function handleAssigned(result: BulkAssignmentResponse): void {
+    setAssignmentConfirmation(
+      `Se agregaron ${result.assigned} colaboradores a ${result.project.name}.`,
+    )
     void refetch()
   }
 
@@ -411,11 +460,15 @@ export function ProjectsPage() {
       {reactivationError && (
         <p className="projects-page__filter-error" role="alert">{reactivationError}</p>
       )}
+      {assignmentError && <p className="projects-page__filter-error" role="alert">{assignmentError}</p>}
+      {assignmentConfirmation && <p role="status">{assignmentConfirmation}</p>}
       {!(loading && !data) && !error && (
         <ProjectsTable
           projects={data?.items ?? []}
           highlightedProjectId={highlightedProjectId}
           canManageProjects={canManageProjects}
+          canAssignCollaborators={canAssignCollaborators}
+          onAddCollaborators={openAssignment}
           onReactivate={handleReactivateProject}
           reactivatingProjectId={reactivatingProjectId}
         />
@@ -425,9 +478,19 @@ export function ProjectsPage() {
         open={newProjectOpen}
         clients={clients}
         onCreated={handleProjectCreated}
+        onCreatedWithCollaborators={canAssignCollaborators ? handleCreatedWithCollaborators : undefined}
         onDuplicateProject={setHighlightedProjectId}
         onClose={() => setNewProjectOpen(false)}
       />
+      {assignmentProject && (
+        <BulkAssignmentPanel
+          open={assignmentOpen}
+          assignment={assignment}
+          fixedProject={assignmentProject}
+          onClose={() => setAssignmentOpen(false)}
+          onAssigned={handleAssigned}
+        />
+      )}
       <ProjectExportModal
         open={exportDialogOpen}
         total={projectCount}
