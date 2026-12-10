@@ -73,18 +73,21 @@ describe('SituationChart', () => {
 
 describe('RoleChart', () => {
   it('renders the first five roles and a grouped remainder', () => {
-    render(<RoleChart data={roles} />)
+    render(<RoleChart data={roles} withoutRoleResources={46} />)
 
     expect(screen.getByText('Activos · rol actual en cliente')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /Otros roles \(2\): 2/ })).toBeInTheDocument()
+    expect(screen.getByRole('img', {
+      name: /Otros roles \(2\): 2; No especificado: 46/,
+    })).toBeInTheDocument()
     const table = screen.getByRole('table', { name: 'Recursos por rol' })
     expect(within(table).getByText('QA Funcional')).toBeInTheDocument()
     expect(within(table).getByText('Otros roles (2)')).toBeInTheDocument()
+    expect(within(table).getByRole('row', { name: 'No especificado 46' })).toBeInTheDocument()
     expect(within(table).queryByText('Analista de Datos')).not.toBeInTheDocument()
   })
 
   it('shows the empty message when no roles are returned', () => {
-    render(<RoleChart data={[]} />)
+    render(<RoleChart data={[]} withoutRoleResources={0} />)
 
     expect(screen.getByText('Sin datos')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Recursos por rol. Sin datos.' })).toBeInTheDocument()

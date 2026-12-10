@@ -34,7 +34,10 @@ export function DashboardSummarySection() {
         <div className="dashboard-charts__composition">
           <StatusChart data={state.summary.statuses} />
           <SituationChart data={state.summary.situations} />
-          <RoleChart data={state.summary.roles} />
+          <RoleChart
+            data={state.summary.roles}
+            withoutRoleResources={state.summary.indicators.withoutClientRole}
+          />
         </div>
       </div>
     </section>
