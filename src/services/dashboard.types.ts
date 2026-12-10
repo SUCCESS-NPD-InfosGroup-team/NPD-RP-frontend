@@ -15,7 +15,22 @@ export interface ClientResources {
   resources: number
 }
 
+export interface CategoryResources {
+  code: string
+  label: string
+  resources: number
+}
+
+export interface RoleResources {
+  id: string
+  name: string
+  resources: number
+}
+
 export interface DashboardSummary {
   indicators: DashboardIndicators
   clients: ClientResources[]
+  statuses: CategoryResources[]
+  situations: CategoryResources[]
+  roles: RoleResources[]
 }

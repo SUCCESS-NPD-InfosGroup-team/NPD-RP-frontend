@@ -24,6 +24,9 @@ const summary: DashboardSummary = {
     { id: '4', name: 'BLADEX', internal: false, resources: 24 },
     { id: '11', name: 'NPD-ADMINISTRACION', internal: true, resources: 2 },
   ],
+  statuses: [],
+  situations: [],
+  roles: [],
 }
 
 function mockSummary(value: DashboardSummary): DashboardApi {
@@ -73,6 +76,9 @@ describe('DashboardSummarySection', () => {
         withoutClientRolePercent: 0,
       },
       clients: [],
+      statuses: [],
+      situations: [],
+      roles: [],
     }
     mockedGetDashboardApi.mockResolvedValue(mockSummary(emptySummary))
     render(<DashboardSummarySection />)
@@ -90,9 +96,15 @@ describe('DashboardSummarySection', () => {
     render(<DashboardSummarySection />)
 
     expect(await screen.findByText('No se pudo cargar el Tablero.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Recursos por estado' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Recursos por situación' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Recursos por rol' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
 
     expect(await screen.findByText('en 4 proyectos · 1 interno: NPD-ADMINISTRACION')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Recursos por estado' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Recursos por situación' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Recursos por rol' })).toBeInTheDocument()
     expect(mockedGetDashboardApi).toHaveBeenCalledTimes(2)
   })
 
@@ -106,5 +118,8 @@ describe('DashboardSummarySection', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No tienes permiso para ver el Tablero')
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Recursos por estado' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Recursos por situación' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Recursos por rol' })).not.toBeInTheDocument()
   })
 })
