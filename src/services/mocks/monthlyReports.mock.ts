@@ -1,194 +1,73 @@
 import type { MonthlyReportsApi } from '../monthlyReports.api'
 import type {
-  DownloadedReportFile,
+  MonthlyMovement,
   MonthlyReportDetail,
-  MonthlyReportListResponse,
   MonthlyReportSummary,
+  MonthlySeriesPoint,
 } from '../monthlyReports.types'
 
-const MOCK_DETAILS: Record<string, MonthlyReportDetail> = {
-  '2026-11': {
-    period: '2026-11',
-    status: 'GENERATED',
-    generatedAt: '2026-12-01T05:00:12Z',
-    firstReport: false,
-    total: 51,
-    hireCount: 3,
-    departureCount: 2,
-    hires: [
-      {
-        id: 890,
-        employeeNumber: '1324',
-        name: 'Laura Arango Morales',
-        client: { id: 3, name: 'Banco Andino' },
-        project: { id: 3, name: 'Banca Móvil' },
-      },
-      {
-        id: 891,
-        employeeNumber: '1325',
-        name: 'Carlos Mendoza Ruiz',
-        client: { id: 4, name: 'Seguros del Istmo' },
-        project: { id: 7, name: 'Portal Clientes' },
-      },
-      {
-        id: 892,
-        employeeNumber: '1326',
-        name: 'Sofía Castillo Vega',
-        client: null,
-        project: null,
-      },
-    ],
-    departures: [
-      {
-        id: 912,
-        employeeNumber: '1138',
-        name: 'Daniela Lozano Peña',
-        date: '2026-11-18',
-        reason: { code: 'REMOVED_FROM_PROJECT', label: 'Quitado del proyecto' },
-        previousClient: { id: 6, name: 'Telco Sur' },
-        previousProject: { id: 11, name: 'Facturación' },
-      },
-      {
-        id: 913,
-        employeeNumber: '1095',
-        name: 'Jorge Herrera Díaz',
-        date: '2026-11-25',
-        reason: { code: 'TERMINATED', label: 'Baja' },
-        previousClient: { id: 3, name: 'Banco Andino' },
-        previousProject: { id: 5, name: 'Core Pagos' },
-      },
-    ],
-  },
-  '2026-09': {
-    period: '2026-09',
-    status: 'GENERATED',
-    generatedAt: '2026-10-01T05:00:08Z',
-    firstReport: false,
-    total: 49,
-    hireCount: 0,
-    departureCount: 0,
-    hires: [],
-    departures: [],
-  },
-  '2026-08': {
-    period: '2026-08',
-    status: 'GENERATED',
-    generatedAt: '2026-09-01T05:00:05Z',
-    firstReport: true,
-    total: 49,
-    hireCount: 0,
-    departureCount: 1,
-    hires: [],
-    departures: [
-      {
-        id: 801,
-        employeeNumber: '1044',
-        name: 'Andrés Salgado Mora',
-        date: '2026-08-22',
-        reason: { code: 'PROJECT_DEACTIVATED', label: 'Proyecto desactivado' },
-        previousClient: { id: 2, name: 'Retail Norte' },
-        previousProject: { id: 9, name: 'Inventario Web' },
-      },
-    ],
-  },
-}
-
-const MOCK_SUMMARIES: MonthlyReportSummary[] = [
+/** Datos de ejemplo de la pestaña «Reporte mensual» (VITE_USE_MOCK_API=true). */
+const SUMMARIES: MonthlyReportSummary[] = [
   {
-    period: '2026-11',
-    status: 'GENERATED',
-    generatedAt: '2026-12-01T05:00:12Z',
-    total: 51,
-    hires: 3,
-    departures: 2,
-    firstReport: false,
+    period: '2026-10', status: 'NOT_GENERATED', generatedAt: null,
+    nextAttemptAt: '2026-11-01T06:00:00-05:00', firstReport: false, total: null, hires: null, departures: null,
   },
   {
-    period: '2026-10',
-    status: 'FAILED',
-    generatedAt: '2026-11-01T05:00:19Z',
-    total: null,
-    hires: null,
-    departures: null,
-    firstReport: false,
-    error: 'No se pudo completar la generación automática del reporte de octubre.',
+    period: '2026-09', status: 'GENERATED', generatedAt: '2026-10-01T06:00:00-05:00',
+    nextAttemptAt: null, firstReport: false, total: 161, hires: 3, departures: 3,
   },
   {
-    period: '2026-09',
-    status: 'GENERATED',
-    generatedAt: '2026-10-01T05:00:08Z',
-    total: 49,
-    hires: 0,
-    departures: 0,
-    firstReport: false,
+    period: '2026-08', status: 'FAILED', generatedAt: null,
+    nextAttemptAt: '2026-10-07T10:00:00-05:00', firstReport: false, total: null, hires: null, departures: null,
   },
   {
-    period: '2026-08',
-    status: 'GENERATED',
-    generatedAt: '2026-09-01T05:00:05Z',
-    total: 49,
-    hires: 0,
-    departures: 1,
-    firstReport: true,
+    period: '2026-07', status: 'GENERATED', generatedAt: '2026-08-01T06:00:00-05:00',
+    nextAttemptAt: null, firstReport: true, total: 158, hires: 0, departures: 0,
   },
 ]
 
+const SERIES_VALUES: Array<[string, number | null, number | null]> = [
+  ['2025-11', 2, 1], ['2025-12', 1, 2], ['2026-01', 4, 1], ['2026-02', 3, 0], ['2026-03', 2, 2],
+  ['2026-04', 5, 1], ['2026-05', 3, 3], ['2026-06', 2, 1], ['2026-07', 4, 2], ['2026-08', 6, 1],
+  ['2026-09', 3, 3], ['2026-10', null, null],
+]
+
+const SERIES: MonthlySeriesPoint[] = SERIES_VALUES.map(([period, hires, departures]) => ({ period, hires, departures }))
+
+const SEPTEMBER: MonthlyMovement[] = [
+  movement('2026-09-07', 'HIRE', 'NEW_IN_REPORT', 'Nuevo en el reporte', 1066, 'Paola Vergara', 'COPA', 'Copa Airlines - Test PSS (Wilson)', 'Omar Delgado'),
+  movement('2026-09-11', 'DEPARTURE', 'REMOVED_FROM_PROJECT', 'Quitado del proyecto', 902, 'Martín Solano', 'TIGO', 'Tigo', 'Abdiel Pinzón'),
+  movement('2026-09-14', 'HIRE', 'NEW_IN_REPORT', 'Nuevo en el reporte', 1061, 'Carmen Ábrego', 'BANESCO', 'Banesco - Oracle Fusion', 'Lorena Batista'),
+  movement('2026-09-21', 'HIRE', 'NEW_IN_REPORT', 'Nuevo en el reporte', 1071, 'Kevin Rodríguez', 'CAJA DE AHORROS', 'Caja de Ahorros', 'Ricardo Him'),
+  movement('2026-09-25', 'DEPARTURE', 'REMOVED_FROM_PROJECT', 'Quitado del proyecto', 1012, 'Diana Vega', 'TVN', 'TVN - Pruebas de regresión', 'Itzel Quintero'),
+  movement('2026-09-30', 'DEPARTURE', 'TERMINATED', 'Estado Baja · Renuncia voluntaria', 688, 'Raúl Batista', 'BANCO MERCANTIL', 'Banco Mercantil', 'Abdiel Pinzón'),
+]
+
+function movement(
+  date: string, type: MonthlyMovement['type'], code: MonthlyMovement['reason']['code'], label: string,
+  id: number, name: string, client: string, project: string, npdLead: string,
+): MonthlyMovement {
+  return { date, type, reason: { code, label }, employee: { id, employeeNumber: String(id), name }, client, project, npdLead }
+}
+
+function detail(period: string): MonthlyReportDetail {
+  const summary = SUMMARIES.find((item) => item.period === period)
+  if (!summary) throw new Error('No existe el reporte de ese mes.')
+  const netChange = summary.hires === null || summary.departures === null ? null : summary.hires - summary.departures
+  return { ...summary, netChange, series: SERIES }
+}
+
 export const monthlyReportsMock: MonthlyReportsApi = {
-  async listReports(page = 0, size = 12): Promise<MonthlyReportListResponse> {
-    const start = page * size
-    const items = MOCK_SUMMARIES.slice(start, start + size)
-    return {
-      items,
-      page: {
-        number: page,
-        size,
-        totalElements: MOCK_SUMMARIES.length,
-        totalPages: Math.max(1, Math.ceil(MOCK_SUMMARIES.length / size)),
-      },
-    }
+  async listReports(page = 0, size = 12) {
+    const items = SUMMARIES.slice(page * size, (page + 1) * size)
+    return { items, page: { number: page, size, totalElements: SUMMARIES.length, totalPages: Math.ceil(SUMMARIES.length / size) } }
   },
-
-  async getReportDetail(period: string): Promise<MonthlyReportDetail> {
-    const detail = MOCK_DETAILS[period]
-    if (!detail) {
-      throw new Error(`No existe detalle disponible para el periodo ${period}.`)
-    }
-    return detail
+  async getReportDetail(period: string) {
+    return detail(period)
   },
-
-  async downloadReportFile(period: string): Promise<DownloadedReportFile> {
-    const detail = MOCK_DETAILS[period]
-    if (!detail) {
-      throw new Error(`No hay archivo disponible para el periodo ${period}.`)
-    }
-    const XLSX = await import('xlsx')
-    const workbook = XLSX.utils.book_new()
-    const hiresSheet = XLSX.utils.json_to_sheet(
-      detail.hires.map((h) => ({
-        'Número empleado': h.employeeNumber,
-        Nombre: h.name,
-        Cliente: h.client?.name ?? 'Sin cliente',
-        Proyecto: h.project?.name ?? 'Sin proyecto',
-      })),
-    )
-    const departuresSheet = XLSX.utils.json_to_sheet(
-      detail.departures.map((d) => ({
-        'Número empleado': d.employeeNumber,
-        Nombre: d.name,
-        Fecha: d.date,
-        Motivo: d.reason.label,
-        'Cliente anterior': d.previousClient?.name ?? 'Sin cliente',
-        'Proyecto anterior': d.previousProject?.name ?? 'Sin proyecto',
-      })),
-    )
-    XLSX.utils.book_append_sheet(workbook, hiresSheet, 'Ingresos')
-    XLSX.utils.book_append_sheet(workbook, departuresSheet, 'Salidas')
-    const buffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' })
-    return {
-      blob: new Blob([buffer], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      }),
-      fileName: `reporte-mensual-${period}.xlsx`,
-    }
+  async listMovements(period: string, page = 0, size = 25) {
+    const all = period === '2026-09' ? SEPTEMBER : []
+    const items = all.slice(page * size, (page + 1) * size)
+    return { items, page: { number: page, size, totalElements: all.length, totalPages: Math.ceil(all.length / size) } }
   },
 }

@@ -1,0 +1,307 @@
+.monthly-report {
+  overflow: hidden;
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  font-family: var(--font-body);
+  color: var(--text-primary);
+}
+
+.monthly-report__toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.monthly-report__month {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.monthly-report__month select {
+  min-width: 200px;
+  height: var(--control-h);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-card);
+  font: inherit;
+  font-weight: 400;
+  font-size: var(--fs-body);
+}
+
+.monthly-report__status {
+  align-self: flex-start;
+  margin-top: 22px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-chip-neutral);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.monthly-report__status--ok {
+  background: var(--state-ok-tint);
+  color: var(--state-ok);
+}
+
+.monthly-report__status--danger {
+  background: var(--state-danger-tint);
+  color: var(--state-danger);
+}
+
+.monthly-report__figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.monthly-report__figure {
+  padding: 14px var(--space-4);
+}
+
+.monthly-report__figure + .monthly-report__figure {
+  border-left: 1px solid var(--border-default);
+}
+
+.monthly-report__figure dt {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.72px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.monthly-report__figure dd {
+  margin: 0;
+}
+
+.monthly-report__value {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 42px;
+}
+
+.monthly-report__value--hires {
+  color: var(--brand-navy);
+}
+
+.monthly-report__value--departures {
+  color: var(--brand-orange-deep);
+}
+
+.monthly-report__detail {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.monthly-report__note {
+  margin: 0;
+  padding: 10px var(--space-4);
+  background: var(--surface-group);
+  border-bottom: 1px solid var(--border-default);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.monthly-report__note strong {
+  color: var(--text-primary);
+}
+
+.monthly-report__chart {
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.monthly-report__plot {
+  height: 220px;
+}
+
+.monthly-report__legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: var(--space-3) 0 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.monthly-report__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.monthly-report__swatch + .monthly-report__swatch,
+.monthly-report__legend-note {
+  margin-left: 10px;
+}
+
+.monthly-report__swatch--hires {
+  background: var(--brand-navy);
+}
+
+.monthly-report__swatch--departures {
+  background: #ff9a66;
+}
+
+.monthly-report__empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: 48px var(--space-4);
+  text-align: center;
+}
+
+.monthly-report__empty h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+}
+
+.monthly-report__empty p {
+  max-width: 400px;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.monthly-report__empty-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--surface-chip-neutral);
+}
+
+.monthly-report__empty--danger .monthly-report__empty-icon {
+  background: var(--state-danger-tint);
+  color: var(--state-danger);
+}
+
+.monthly-report__message {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--text-secondary);
+}
+
+.monthly-report__message--error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--state-danger);
+}
+
+.monthly-report__message--error p {
+  margin: 0;
+}
+
+.monthly-report__button,
+.monthly-movements__pager button {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.monthly-movements__header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.monthly-movements__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+
+.monthly-movements__count {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.monthly-movements__pager {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  font-size: 13px;
+}
+
+.monthly-movements__pager button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  padding: 0;
+}
+
+.monthly-movements__pager button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.monthly-movements__message {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-4);
+  color: var(--text-secondary);
+}
+
+.monthly-movements__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-body);
+}
+
+.monthly-movements__table th {
+  padding: 10px 12px;
+  background: var(--surface-header);
+  border-block: 1px solid var(--border-default);
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.72px;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.monthly-movements__table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.monthly-movements__table tr:last-child td {
+  border-bottom: 0;
+}
+
+.monthly-movements__muted {
+  color: var(--text-secondary);
+}
+
+.monthly-movements__chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.monthly-movements__chip--hire {
+  background: var(--brand-navy-tint);
+  color: var(--brand-navy);
+}
+
+.monthly-movements__chip--departure {
+  background: var(--surface-chip-neutral);
+}

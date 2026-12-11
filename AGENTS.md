@@ -70,3 +70,9 @@ Current endpoints in the `history` module:
 - `GET /history/resources/{id}/last-change`
 - `GET /history/resources/{id}/timeline?type=&from=&to=&page=&size=`
 - `GET /history/resources/{id}/timeline/summary`
+
+Current endpoints in the `reports` module (Operations administrator only):
+
+- `GET /reports/monthly?page=&size=` (months of the «Reporte mensual» selector)
+- `GET /reports/monthly/{period}` (status, figures and 12-month series of a month, `yyyy-MM`)
+- `GET /reports/monthly/{period}/movements?page=&size=` (hires and departures of a generated month)
