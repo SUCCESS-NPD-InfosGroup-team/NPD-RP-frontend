@@ -4,91 +4,44 @@ import { getMonthlyReportsApi } from './monthlyReports'
 import { apiFetch } from './api'
 import { read } from './projects.api'
 
-vi.mock('./api', () => ({
-  apiFetch: vi.fn(),
-}))
+vi.mock('./api', () => ({ apiFetch: vi.fn() }))
+vi.mock('./projects.api', () => ({ read: vi.fn() }))
 
-vi.mock('./projects.api', () => ({
-  read: vi.fn(),
-}))
+describe('monthlyReportsApi', () => {
+  const response = { ok: true } as Response
 
-describe('monthlyReportsApi & getMonthlyReportsApi', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(apiFetch).mockResolvedValue(response)
+    vi.mocked(read).mockResolvedValue('body')
   })
 
   afterEach(() => {
     vi.unstubAllEnvs()
   })
 
-  it('lists monthly reports with pagination params', async () => {
-    const fakeResponse = { ok: true } as Response
-    const expected = { items: [], page: 1, size: 12, totalElements: 0, totalPages: 0 }
-    vi.mocked(apiFetch).mockResolvedValue(fakeResponse)
-    vi.mocked(read).mockResolvedValue(expected)
-
-    const result = await monthlyReportsApi.listReports(1, 12)
-
-    expect(apiFetch).toHaveBeenCalledWith(
-      'planner',
-      '/api/v1/reports/monthly?page=1&size=12',
-      { signal: undefined },
-    )
-    expect(read).toHaveBeenCalledWith(fakeResponse)
-    expect(result).toEqual(expected)
+  it('lists the months from the reports module', async () => {
+    await expect(monthlyReportsApi.listReports(1, 12)).resolves.toBe('body')
+    expect(apiFetch).toHaveBeenCalledWith('reports', '/monthly?page=1&size=12', { signal: undefined })
+    expect(read).toHaveBeenCalledWith(response)
   })
 
-  it('fetches report detail for a given period', async () => {
-    const fakeResponse = { ok: true } as Response
-    const expected = { period: '2026-11' } as never
-    vi.mocked(apiFetch).mockResolvedValue(fakeResponse)
-    vi.mocked(read).mockResolvedValue(expected)
-
-    const result = await monthlyReportsApi.getReportDetail('2026-11')
-
-    expect(apiFetch).toHaveBeenCalledWith(
-      'planner',
-      '/api/v1/reports/monthly/2026-11',
-      { signal: undefined },
-    )
-    expect(result).toEqual(expected)
+  it('reads the detail of a month', async () => {
+    const signal = new AbortController().signal
+    await monthlyReportsApi.getReportDetail('2026-09', signal)
+    expect(apiFetch).toHaveBeenCalledWith('reports', '/monthly/2026-09', { signal })
   })
 
-  it('downloads report file using UTF-8 filename*, plain filename, or fallback', async () => {
-    const makeResponse = (disposition: string | null) =>
-      ({
-        blob: vi.fn().mockResolvedValue(new Blob(['xlsx-content'])),
-        headers: {
-          get: vi.fn().mockReturnValue(disposition),
-        },
-      }) as unknown as Response
-
-    vi.mocked(apiFetch).mockResolvedValueOnce(
-      makeResponse("attachment; filename*=UTF-8''reporte%20nov%202026.xlsx"),
-    )
-    const utf8File = await monthlyReportsApi.downloadReportFile('2026-11')
-    expect(utf8File.fileName).toBe('reporte nov 2026.xlsx')
-    expect(utf8File.blob).toBeInstanceOf(Blob)
-
-    vi.mocked(apiFetch).mockResolvedValueOnce(
-      makeResponse('attachment; filename="custom-report.xlsx"'),
-    )
-    const plainFile = await monthlyReportsApi.downloadReportFile('2026-11')
-    expect(plainFile.fileName).toBe('custom-report.xlsx')
-
-    vi.mocked(apiFetch).mockResolvedValueOnce(makeResponse(null))
-    const fallbackFile = await monthlyReportsApi.downloadReportFile('2026-11', 'xlsx')
-    expect(fallbackFile.fileName).toBe('reporte-mensual-2026-11.xlsx')
+  it('pages the movements of a month, 25 by default', async () => {
+    await monthlyReportsApi.listMovements('2026-09')
+    expect(apiFetch).toHaveBeenCalledWith('reports', '/monthly/2026-09/movements?page=0&size=25', { signal: undefined })
   })
 
-  it('returns real api by default and mock api when enabled in DEV', async () => {
-    const defaultApi = await getMonthlyReportsApi()
-    expect(defaultApi).toBe(monthlyReportsApi)
-
+  it('uses the mock only in dev with VITE_USE_MOCK_API', async () => {
+    expect(await getMonthlyReportsApi()).toBe(monthlyReportsApi)
     vi.stubEnv('DEV', true)
     vi.stubEnv('VITE_USE_MOCK_API', 'true')
-    const mockApi = await getMonthlyReportsApi()
-    expect(mockApi).toBeDefined()
-    expect(typeof mockApi.listReports).toBe('function')
+    const { monthlyReportsMock } = await import('./mocks/monthlyReports.mock')
+    expect(await getMonthlyReportsApi()).toBe(monthlyReportsMock)
   })
 })

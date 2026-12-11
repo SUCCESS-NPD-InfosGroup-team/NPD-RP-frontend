@@ -1,75 +1,60 @@
-export type MonthlyReportStatus = 'GENERATED' | 'FAILED'
+/** Estado de un mes: generado, aún no generado o fallido (se reintenta cada hora). */
+export type MonthlyReportStatus = 'GENERATED' | 'NOT_GENERATED' | 'FAILED'
 
-export type DepartureReasonCode =
+export type MovementType = 'HIRE' | 'DEPARTURE'
+
+export type MovementReasonCode =
+  | 'NEW_IN_REPORT'
   | 'REMOVED_FROM_PROJECT'
   | 'PROJECT_DEACTIVATED'
   | 'TERMINATED'
 
-export interface NamedEntityRef {
-    id: number
-    name: string
+export interface PageMeta {
+  number: number
+  size: number
+  totalElements: number
+  totalPages: number
 }
 
-export interface MonthlyReportSummary{
-    period: string
-    status: MonthlyReportStatus
-    generatedAt: string | null
-    total: number | null
-    hires: number | null
-    departures: number | null
-    firstReport: boolean
-    error?: string | null
+export interface PageResponse<T> {
+  items: T[]
+  page: PageMeta
 }
 
-export interface MonthlyReportPageMeta{
-    number: number
-    size: number
-    totalElements: number
-    totalPages: number
+/** Un mes del selector. Las cifras son `null` si el mes no está generado. */
+export interface MonthlyReportSummary {
+  period: string // yyyy-MM
+  status: MonthlyReportStatus
+  generatedAt: string | null
+  nextAttemptAt: string | null
+  firstReport: boolean
+  total: number | null
+  hires: number | null
+  departures: number | null
 }
 
-export interface MonthlyReportListResponse{
-    items: MonthlyReportSummary[]
-    page: MonthlyReportPageMeta
+export type MonthlyReportListResponse = PageResponse<MonthlyReportSummary>
+
+/** Altas y bajas de un mes del gráfico; `null` = mes sin reporte (sin barra). */
+export interface MonthlySeriesPoint {
+  period: string
+  hires: number | null
+  departures: number | null
 }
 
-export interface MonthlyHireItem{
-    id: number
-    employeeNumber: string
-    name: string
-    client: NamedEntityRef | null
-    project: NamedEntityRef | null
+export interface MonthlyReportDetail extends MonthlyReportSummary {
+  netChange: number | null
+  series: MonthlySeriesPoint[]
 }
 
-export interface DepartureReason{
-    code: DepartureReasonCode
-    label: string
-}
-
-export interface MonthlyDepartureItem {
-  id: number
-  employeeNumber: string
-  name: string
+export interface MonthlyMovement {
   date: string // yyyy-MM-dd
-  reason: DepartureReason
-  previousClient: NamedEntityRef | null
-  previousProject: NamedEntityRef | null
+  type: MovementType
+  reason: { code: MovementReasonCode; label: string }
+  employee: { id: number; employeeNumber: string; name: string }
+  client: string | null
+  project: string | null
+  npdLead: string | null
 }
 
-export interface MonthlyReportDetail{
-    period: string
-    status: MonthlyReportStatus
-    generatedAt: string | null
-    firstReport: boolean
-    total: number
-    hireCount: number
-    departureCount: number
-    hires: MonthlyHireItem[]
-    departures: MonthlyDepartureItem[]
-    error?: string | null
-}
-
-export interface DownloadedReportFile{
-    blob: Blob
-    fileName: string
-}
+export type MonthlyMovementsResponse = PageResponse<MonthlyMovement>
