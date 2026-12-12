@@ -133,9 +133,10 @@ vi.mocked(getHistoryApi).mockResolvedValue({
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Guardar evaluación' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Selecciona un resultado de Talent Review.',
-    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('Corrige los 2 campos marcados.')
+    expect(screen.getByText('Selecciona un resultado de Talent Review.')).toBeInTheDocument()
+    expect(screen.getByText('Selecciona una calificación válida entre 1 y 5.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Talent Review *')).toHaveFocus()
     expect(createEvaluation).not.toHaveBeenCalled()
 
     await waitFor(() => {
@@ -143,10 +144,17 @@ vi.mocked(getHistoryApi).mockResolvedValue({
     })
 
     fireEvent.change(screen.getByLabelText('Talent Review *'), { target: { value: '3' } })
+    expect(screen.getByLabelText('Talent Review *')).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByRole('alert')).toHaveTextContent('Corrige el campo marcado.')
+
+    fireEvent.change(screen.getByLabelText('Observaciones / Comentarios'), {
+      target: { value: 'x'.repeat(501) },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar evaluación' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Selecciona una calificación válida entre 1 y 5.',
-    )
+    expect(
+      await screen.findByText('Los comentarios no pueden superar los 500 caracteres.'),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Calificación (1 a 5) *')).toHaveFocus()
 
     fireEvent.change(screen.getByLabelText('Calificación (1 a 5) *'), { target: { value: '5' } })
     fireEvent.change(screen.getByLabelText('Fuente de retroalimentación'), {
@@ -228,36 +236,41 @@ vi.mocked(getHistoryApi).mockResolvedValue({
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Incidente' }))
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Cada consulta de un incidente queda registrada en la auditoría con el usuario y la fecha.',
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Guardar incidente' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Ingresa el título del incidente.',
-    )
+    // Todos los campos obligatorios se marcan a la vez, cada uno con su mensaje
+    expect(await screen.findByRole('alert')).toHaveTextContent('Corrige los 4 campos marcados.')
+    const fields = [
+      ['Título *', 'Ingresa el título del incidente.'],
+      ['Tipo de incidente *', 'Selecciona el tipo de incidente.'],
+      ['Severidad *', 'Selecciona la severidad.'],
+      ['Descripción *', 'Ingresa la descripción del incidente.'],
+    ] as const
+    for (const [label, message] of fields) {
+      const control = screen.getByLabelText(label)
+      expect(control).toHaveAttribute('aria-invalid', 'true')
+      expect(control).toHaveClass('is-invalid')
+      expect(control).toHaveAccessibleDescription(message)
+    }
+    expect(screen.getByLabelText('Título *')).toHaveFocus()
     expect(createIncident).not.toHaveBeenCalled()
 
     fireEvent.change(screen.getByLabelText('Título *'), {
       target: { value: '  Ausencia sin aviso  ' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar incidente' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Selecciona el tipo de incidente.',
-    )
+    expect(screen.getByLabelText('Título *')).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByText('Ingresa el título del incidente.')).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Tipo de incidente *'), {
       target: { value: 'ATTENDANCE' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar incidente' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Selecciona la severidad.',
-    )
-
     fireEvent.change(screen.getByLabelText('Severidad *'), {
       target: { value: 'MEDIUM' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar incidente' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Ingresa la descripción del incidente.',
-    )
+    expect(screen.getByRole('option', { name: 'Baja' })).toHaveValue('LOW')
 
     fireEvent.change(screen.getByLabelText('Descripción *'), {
       target: { value: '  No asistió a la reunión diaria.  ' },
@@ -326,18 +339,25 @@ vi.mocked(getHistoryApi).mockResolvedValue({
     fireEvent.click(screen.getByRole('button', { name: 'Reconocimiento' }))
     fireEvent.click(screen.getByRole('button', { name: 'Guardar reconocimiento' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await screen.findByRole('alert')).toHaveTextContent('Corrige los 2 campos marcados.')
+    expect(screen.getByLabelText('Título *')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Título *')).toHaveAccessibleDescription(
       'Ingresa el título del reconocimiento.',
     )
+    expect(screen.getByLabelText('Descripción *')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Descripción *')).toHaveAccessibleDescription(
+      'Ingresa la descripción del reconocimiento.',
+    )
+    expect(screen.getByLabelText('Título *')).toHaveFocus()
     expect(createRecognition).not.toHaveBeenCalled()
 
     fireEvent.change(screen.getByLabelText('Título *'), {
       target: { value: '  Liderazgo en liberación  ' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar reconocimiento' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Ingresa la descripción del reconocimiento.',
-    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('Corrige el campo marcado.')
+    expect(screen.getByLabelText('Título *')).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByLabelText('Descripción *')).toHaveFocus()
 
     fireEvent.change(screen.getByLabelText('Descripción *'), {
       target: { value: '  Aseguró el despliegue sin incidentes.  ' },
@@ -352,6 +372,114 @@ vi.mocked(getHistoryApi).mockResolvedValue({
     })
     expect(onSaved).toHaveBeenCalledTimes(1)
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('marks the fields the API rejects with a 400', async () => {
+    createIncident.mockRejectedValueOnce(
+      new ApiRequestError({
+        status: 400,
+        code: 'VALIDATION_FAILED',
+        detail: 'No se guardó el registro. Corrige los 2 campos marcados.',
+        errors: [
+          { field: 'severity', code: 'REQUIRED', message: 'La severidad es obligatoria.' },
+          { field: 'title', code: 'TOO_LONG', message: 'El título supera 50 caracteres.' },
+          { field: 'unknown', code: 'X', message: 'Ignorado' },
+        ],
+      }),
+    )
+
+    render(
+      <LogEntryDrawer
+        open
+        resourceId="1045"
+        resourceName="Ana Torres"
+        summary={baseSummary}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Incidente' }))
+    fireEvent.change(screen.getByLabelText('Título *'), { target: { value: 'Falta' } })
+    fireEvent.change(screen.getByLabelText('Tipo de incidente *'), { target: { value: 'OTHER' } })
+    fireEvent.change(screen.getByLabelText('Severidad *'), { target: { value: 'LOW' } })
+    fireEvent.change(screen.getByLabelText('Descripción *'), { target: { value: 'Detalle' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar incidente' }))
+
+    expect(await screen.findByText('La severidad es obligatoria.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Título *')).toHaveAccessibleDescription('El título supera 50 caracteres.')
+    expect(screen.getByLabelText('Severidad *')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Tipo de incidente *')).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByLabelText('Título *')).toHaveFocus()
+    expect(screen.getByRole('alert')).toHaveTextContent('Corrige los 2 campos marcados.')
+    expect(screen.queryByText('Ignorado')).not.toBeInTheDocument()
+  })
+
+  it('shows the error message of an unexpected failure', async () => {
+    createRecognition.mockRejectedValueOnce(new Error('Sin conexión'))
+
+    render(
+      <LogEntryDrawer
+        open
+        resourceId="1045"
+        resourceName="Ana Torres"
+        summary={baseSummary}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reconocimiento' }))
+    fireEvent.change(screen.getByLabelText('Título *'), { target: { value: 'x'.repeat(50) } })
+    fireEvent.change(screen.getByLabelText('Descripción *'), { target: { value: 'Detalle' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar reconocimiento' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión')
+  })
+
+  it('uses a generic message when the failure has no detail', async () => {
+    createEvaluation.mockRejectedValueOnce('boom')
+
+    render(
+      <LogEntryDrawer
+        open
+        resourceId="1045"
+        resourceName="Ana Torres"
+        summary={baseSummary}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText('Talent Review *'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Calificación (1 a 5) *'), { target: { value: '4' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar evaluación' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo guardar la evaluación.')
+  })
+
+  it('locks the form for a collaborator on Baja', () => {
+    render(
+      <LogEntryDrawer
+        open
+        isTerminated
+        resourceId="1045"
+        resourceName="Ana Torres"
+        summary={baseSummary}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'No se pueden registrar entradas: el colaborador está de Baja.',
+    )
+    expect(screen.getByLabelText('Talent Review *')).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Incidente' }))
+    expect(screen.getByLabelText('Título *')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Guardar incidente' })).toBeDisabled()
+    fireEvent.submit(screen.getByRole('button', { name: 'Guardar incidente' }).closest('form')!)
+    expect(createIncident).not.toHaveBeenCalled()
   })
 
   it('shows API error detail when saving a recognition fails', async () => {

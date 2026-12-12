@@ -147,3 +147,27 @@
   padding: var(--space-3) var(--space-5);
   border-top: var(--border-width) solid var(--border-default);
 }
+.log-entry-drawer__fieldset {
+  display: contents;
+}
+
+.log-entry-drawer__field .is-invalid {
+  border-color: var(--state-danger);
+}
+
+.log-entry-drawer__field .is-invalid:focus-visible {
+  outline: 2px solid var(--state-danger);
+  outline-offset: 1px;
+}
+
+.log-entry-drawer__field-error {
+  color: var(--state-danger);
+  font-size: 12px;
+}
+
+.log-entry-drawer__terminated {
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--state-danger-border-tint);
+  border-radius: var(--radius);
+  background: var(--state-danger-tint);
+}
