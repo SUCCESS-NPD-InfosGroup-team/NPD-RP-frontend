@@ -60,6 +60,48 @@ const CATALOGS: Record<string, unknown[]> = {
   statuses: Object.entries(STATUS_LABEL).map(([code, label]) => ({ code, label })),
 }
 
+/** Meses del reporte mensual como los envía GET /reports/monthly (SCRUM-265), del más reciente al más antiguo */
+const MONTHLY_REPORTS: { period: string; status: string; generatedAt: string | null; nextAttemptAt: string | null; firstReport: boolean; total: number | null; hires: number | null; departures: number | null }[] = [
+  { period: '2026-11', status: 'GENERATED', generatedAt: '2026-12-01T06:00:00-05:00', nextAttemptAt: null, firstReport: false, total: 51, hires: 3, departures: 2 },
+  { period: '2026-10', status: 'FAILED', generatedAt: null, nextAttemptAt: '2026-12-12T10:00:00-05:00', firstReport: false, total: null, hires: null, departures: null },
+  { period: '2026-09', status: 'GENERATED', generatedAt: '2026-10-01T06:00:00-05:00', nextAttemptAt: null, firstReport: false, total: 50, hires: 0, departures: 0 },
+  { period: '2026-08', status: 'GENERATED', generatedAt: '2026-09-01T06:00:00-05:00', nextAttemptAt: null, firstReport: true, total: 50, hires: 0, departures: 1 },
+]
+
+/** Serie de 12 meses del gráfico; `null` = mes sin reporte */
+const MONTHLY_SERIES = ([
+  ['2025-12', null, null], ['2026-01', null, null], ['2026-02', null, null], ['2026-03', null, null],
+  ['2026-04', null, null], ['2026-05', null, null], ['2026-06', null, null], ['2026-07', null, null],
+  ['2026-08', 0, 1], ['2026-09', 0, 0], ['2026-10', null, null], ['2026-11', 3, 2],
+] as const).map(([period, hires, departures]) => ({ period, hires, departures }))
+
+function monthlyMovement(date: string, type: 'HIRE' | 'DEPARTURE', code: string, label: string, id: number, name: string) {
+  return { date, type, reason: { code, label }, employee: { id, employeeNumber: String(id), name }, client: 'BANESCO', project: 'Programa de automatización (DEYEL)', npdLead: 'Lorena Batista' }
+}
+
+/** Altas y bajas de cada mes generado, por fecha */
+const MONTHLY_MOVEMENTS: Record<string, unknown[]> = {
+  '2026-11': [
+    monthlyMovement('2026-11-04', 'HIRE', 'NEW_IN_REPORT', 'Nuevo en el reporte', 1324, 'Laura Arango Morales'),
+    monthlyMovement('2026-11-10', 'HIRE', 'NEW_IN_REPORT', 'Nuevo en el reporte', 1325, 'Carlos Mendoza Ruiz'),
+    monthlyMovement('2026-11-18', 'DEPARTURE', 'REMOVED_FROM_PROJECT', 'Quitado del proyecto', 1138, 'Daniela Lozano Peña'),
+    monthlyMovement('2026-11-21', 'HIRE', 'NEW_IN_REPORT', 'Nuevo en el reporte', 1326, 'Sofía Castillo Vega'),
+    monthlyMovement('2026-11-25', 'DEPARTURE', 'TERMINATED', 'Estado Baja · Renuncia voluntaria', 1095, 'Jorge Herrera Díaz'),
+  ],
+  '2026-08': [
+    monthlyMovement('2026-08-22', 'DEPARTURE', 'PROJECT_DEACTIVATED', 'Proyecto desactivado', 1044, 'Andrés Salgado Mora'),
+  ],
+}
+
+function pageOf(items: unknown[], params: URLSearchParams, defaultSize: number) {
+  const number = Number(params.get('page') ?? 0)
+  const size = Number(params.get('size') ?? defaultSize)
+  return {
+    items: items.slice(number * size, (number + 1) * size),
+    page: { number, size, totalElements: items.length, totalPages: Math.max(1, Math.ceil(items.length / size)) },
+  }
+}
+
 const FIRST = ['Ana', 'Luis', 'María', 'Jorge', 'Sofía', 'Andrés', 'Valentina', 'Camilo', 'Daniela', 'Mateo']
 const LAST = ['Torres', 'Zúñiga', 'Peña', 'Rodríguez', 'Gómez', 'Muñoz', 'Rojas', 'Díaz']
 
@@ -435,80 +477,22 @@ export class FakeApi {
     { method: 'GET', path: /^\/planner\/projects\/kpis$/, reply: () => ({ status: 200, body: { activeResources: 130, activeProjects: 3, activeClients: 2, endingSoon: 0 } }) },
     { method: 'GET', path: /^\/history\/resources\/\d+\/last-change$/, reply: () => ({ status: 204, body: undefined }) },
     { method: 'GET', path: /^\/planner\/operations-status$/, reply: () => ({ status: 200, body: {} }) },
+    // SCRUM-265/266 · Reporte mensual: GET /reports/monthly, /{period} y /{period}/movements
+    { method: 'GET', path: /^\/reports\/monthly$/, reply: (_, params) => ({ status: 200, body: pageOf(MONTHLY_REPORTS, params, 12) }) },
     {
       method: 'GET',
-      path: /^\/planner\/api\/v1\/reports\/monthly$/,
-      reply: (_, params) => {
-        const page = Number(params.get('page') ?? 0)
-        const size = Number(params.get('size') ?? 12)
-        const items = [
-          { period: '2026-11', status: 'GENERATED', generatedAt: '2026-12-01T05:00:12Z', total: 51, hires: 3, departures: 2, firstReport: false },
-          { period: '2026-10', status: 'FAILED', generatedAt: '2026-11-01T05:00:19Z', total: null, hires: null, departures: null, firstReport: false, error: 'No se pudo completar la generación automática del reporte de octubre.' },
-          { period: '2026-09', status: 'GENERATED', generatedAt: '2026-10-01T05:00:08Z', total: 49, hires: 0, departures: 0, firstReport: false },
-          { period: '2026-08', status: 'GENERATED', generatedAt: '2026-09-01T05:00:05Z', total: 49, hires: 0, departures: 1, firstReport: true },
-        ]
-        return {
-          status: 200,
-          body: {
-            items: items.slice(page * size, page * size + size),
-            page: { number: page, size, totalElements: items.length, totalPages: Math.max(1, Math.ceil(items.length / size)) },
-          },
-        }
+      path: /^\/reports\/monthly\/(\d{4}-\d{2})$/,
+      reply: ([, period]) => {
+        const report = MONTHLY_REPORTS.find((item) => item.period === period)
+        if (!report) return { status: 404, body: { code: 'NOT_FOUND', detail: `No existe el reporte de ${period}.` } }
+        const netChange = report.hires === null || report.departures === null ? null : report.hires - report.departures
+        return { status: 200, body: { ...report, netChange, series: MONTHLY_SERIES } }
       },
     },
     {
       method: 'GET',
-      path: /^\/planner\/api\/v1\/reports\/monthly\/(\d{4}-\d{2})$/,
-      reply: ([, period]) => {
-        const details: Record<string, unknown> = {
-          '2026-11': {
-            period: '2026-11',
-            status: 'GENERATED',
-            generatedAt: '2026-12-01T05:00:12Z',
-            firstReport: false,
-            total: 51,
-            hireCount: 3,
-            departureCount: 2,
-            hires: [
-              { id: 890, employeeNumber: '1324', name: 'Laura Arango Morales', client: { id: 3, name: 'Banco Andino' }, project: { id: 3, name: 'Banca Móvil' } },
-              { id: 891, employeeNumber: '1325', name: 'Carlos Mendoza Ruiz', client: { id: 4, name: 'Seguros del Istmo' }, project: { id: 7, name: 'Portal Clientes' } },
-              { id: 892, employeeNumber: '1326', name: 'Sofía Castillo Vega', client: null, project: null },
-            ],
-            departures: [
-              { id: 912, employeeNumber: '1138', name: 'Daniela Lozano Peña', date: '2026-11-18', reason: { code: 'REMOVED_FROM_PROJECT', label: 'Quitado del proyecto' }, previousClient: { id: 6, name: 'Telco Sur' }, previousProject: { id: 11, name: 'Facturación' } },
-              { id: 913, employeeNumber: '1095', name: 'Jorge Herrera Díaz', date: '2026-11-25', reason: { code: 'TERMINATED', label: 'Baja' }, previousClient: { id: 3, name: 'Banco Andino' }, previousProject: { id: 5, name: 'Core Pagos' } },
-            ],
-          },
-          '2026-09': {
-            period: '2026-09',
-            status: 'GENERATED',
-            generatedAt: '2026-10-01T05:00:08Z',
-            firstReport: false,
-            total: 49,
-            hireCount: 0,
-            departureCount: 0,
-            hires: [],
-            departures: [],
-          },
-          '2026-08': {
-            period: '2026-08',
-            status: 'GENERATED',
-            generatedAt: '2026-09-01T05:00:05Z',
-            firstReport: true,
-            total: 49,
-            hireCount: 0,
-            departureCount: 1,
-            hires: [],
-            departures: [
-              { id: 801, employeeNumber: '1044', name: 'Andrés Salgado Mora', date: '2026-08-22', reason: { code: 'PROJECT_DEACTIVATED', label: 'Proyecto desactivado' }, previousClient: { id: 2, name: 'Retail Norte' }, previousProject: { id: 9, name: 'Inventario Web' } },
-            ],
-          },
-        }
-        const detail = details[period]
-        return detail
-          ? { status: 200, body: detail }
-          : { status: 404, body: { code: 'NOT_FOUND', detail: `No existe reporte para ${period}` } }
-      },
+      path: /^\/reports\/monthly\/(\d{4}-\d{2})\/movements$/,
+      reply: ([, period], params) => ({ status: 200, body: pageOf(MONTHLY_MOVEMENTS[period] ?? [], params, 25) }),
     },
   ]
 }
