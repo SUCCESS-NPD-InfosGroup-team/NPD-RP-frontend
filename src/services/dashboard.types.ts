@@ -29,9 +29,6 @@ export interface RoleResources {
   resources: number
 }
 
-/** Window of the «Vencimientos próximos» panel: today to today + 30 days, both included */
-export const UPCOMING_ENDS_WINDOW_DAYS = 30
-
 export interface DashboardSummary {
   indicators: DashboardIndicators
   clients: ClientResources[]
