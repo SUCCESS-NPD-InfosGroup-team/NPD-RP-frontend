@@ -172,7 +172,7 @@ vi.mocked(getHistoryApi).mockResolvedValue({
         talentReviewId: 3,
         rating: 5,
         feedbackSource: 'Líder NPD',
-        description: 'Excelente desempeño en el trimestre.',
+        comment: 'Excelente desempeño en el trimestre.',
       })
     })
     expect(onSaved).toHaveBeenCalledTimes(1)

@@ -117,7 +117,7 @@ const entries: TimelineEntry[] = [
     title: null,
     description: null,
     loggedBy: 'system',
-    loggedAt: '2024-11-04T00:00:00Z',
+    loggedAt: '2024-11-04T05:00:00Z',
     evaluation: null,
     incident: null,
     roleChange: {
@@ -243,6 +243,17 @@ describe('CollaboratorTimelinePage', () => {
       error: undefined,
       refetch: refetchResource,
     })
+  })
+
+  it('shows the logged date in Colombia time, not UTC', async () => {
+    listTimeline.mockResolvedValue({
+      ...timelineResponse,
+      items: [{ ...entries[0], date: '2026-12-11', loggedAt: '2026-12-12T00:30:00Z' }],
+    })
+    renderPage()
+
+    expect(await screen.findByText('Registrado por ricardo.him · 11 dic 2026')).toBeInTheDocument()
+    expect(screen.queryByText(/12 dic 2026/)).not.toBeInTheDocument()
   })
 
   it('renders entries by year with the full type-specific details and summary', async () => {
