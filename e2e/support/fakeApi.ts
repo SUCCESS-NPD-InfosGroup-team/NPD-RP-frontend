@@ -28,6 +28,7 @@ export interface FakeResource {
   genderId: number
   fieldsToFix: string[]
   version: number
+  npdLead?: boolean
 }
 
 export const CLIENTS: (Named & { active: boolean })[] = [
@@ -315,6 +316,7 @@ export class FakeApi {
         : null,
       termination: resource.status === 'BAJA' ? { date: '2026-10-31', reason: { id: 1, name: 'Renuncia' } } : null,
       fieldsToFix: resource.fieldsToFix,
+      npdLead: resource.npdLead ?? false,
       version: resource.version,
       updatedAt: '2026-11-10T15:00:00Z',
       updatedBy: 'lbatista',
@@ -386,6 +388,115 @@ export class FakeApi {
     await route.fulfill({ status: reply.status, contentType: 'application/json', body: reply.body === undefined ? '' : JSON.stringify(reply.body) })
   }
 
+  private terminate(id: string, body: unknown): Reply {
+    const resource = this.findResource(id)
+    if (!resource) return { status: 404, body: { code: 'NOT_FOUND', detail: 'No existe el recurso.' } }
+    const input = body as { version: number; termination: { date: string; reasonId: number } }
+    if (input.version !== resource.version) {
+      return { status: 409, body: { code: 'CONCURRENT_MODIFICATION', detail: 'Otra persona guardó cambios.', updatedBy: 'lbatista' } }
+    }
+    resource.status = 'BAJA'
+    resource.projectId = null
+    resource.leaderId = null
+    resource.clientRoleId = null
+    resource.version += 1
+    return { status: 200, body: this.detail(resource) }
+  }
+
+  private createNpdLead(body: unknown): Reply {
+    const input = body as { employeeNumber: string; name: string; email: string | null; positionId: number; workModeId: number; genderId: number; hireDate: string; status: StatusCode }
+    const resource: FakeResource = {
+      id: 900 + this.resources.length,
+      employeeNumber: input.employeeNumber,
+      name: input.name,
+      email: input.email,
+      level: null,
+      status: input.status,
+      clientRoleId: null,
+      leaderId: null,
+      projectId: null,
+      hireDate: input.hireDate,
+      assignmentEnd: null,
+      indefinite: false,
+      positionId: input.positionId,
+      workModeId: input.workModeId,
+      genderId: input.genderId,
+      fieldsToFix: [],
+      version: 0,
+      npdLead: true,
+    }
+    this.resources.push(resource)
+    return { status: 201, body: this.detail(resource) }
+  }
+
+  /** Entradas del historial por recurso; cada recurso empieza con su rol inicial (cambio de rol automático) */
+  historyEntries: Record<number, Record<string, unknown>[]> = {}
+
+  private entriesOf(resourceId: number) {
+    this.historyEntries[resourceId] ??= [{
+      id: resourceId * 100,
+      type: 'ROLE_CHANGE',
+      date: '2025-02-03',
+      title: null,
+      description: null,
+      loggedBy: 'Sistema',
+      loggedAt: '2025-02-03T15:00:00Z',
+      evaluation: null,
+      incident: null,
+      roleChange: { initial: true, previousRole: null, newRole: 'QA Funcional', previousLevel: null, newLevel: 2, client: 'BANESCO', project: 'Programa de automatización (DEYEL)' },
+    }]
+    return this.historyEntries[resourceId]
+  }
+
+  private timeline(resourceId: number, params: URLSearchParams) {
+    const all = this.entriesOf(resourceId)
+    const type = params.get('type')
+    const from = params.get('from')
+    const to = params.get('to')
+    const items = all
+      .filter((entry) => !type || entry.type === type)
+      .filter((entry) => (!from || String(entry.date) >= from) && (!to || String(entry.date) <= to))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    const count = (kind: string) => all.filter((entry) => entry.type === kind).length
+    const paged = pageOf(items, params, 25)
+    return {
+      ...paged,
+      range: { from: '2025-02-03', to: new Date().toISOString().slice(0, 10) },
+      counts: { all: all.length, evaluation: count('EVALUATION'), recognition: count('RECOGNITION'), incident: count('INCIDENT'), roleChange: count('ROLE_CHANGE') },
+    }
+  }
+
+  private timelineSummary(resourceId: number) {
+    const all = this.entriesOf(resourceId)
+    const of = (kind: string) => all.filter((entry) => entry.type === kind)
+    const lastDate = (kind: string) => (of(kind).map((entry) => String(entry.date)).sort().at(-1) ?? null)
+    return {
+      probationEvaluation: { done: false, dueDate: '2025-05-04' },
+      lastEvaluation: null,
+      evaluations: { total: of('EVALUATION').length, probation: 0, additional: of('EVALUATION').length },
+      recognitions: { total: of('RECOGNITION').length, lastDate: lastDate('RECOGNITION') },
+      incidents: { total: of('INCIDENT').length, lastDate: lastDate('INCIDENT'), lastSeverity: null },
+      currentRole: { role: 'QA Funcional', level: 2, since: '2025-02-03', previousLevel: null, previousRole: null },
+    }
+  }
+
+  private logEntry(resourceId: number, kind: string, body: unknown): Reply {
+    const input = body as Record<string, unknown>
+    const today = new Date().toISOString().slice(0, 10)
+    const base = { id: resourceId * 100 + this.entriesOf(resourceId).length, date: today, loggedBy: 'Usuaria E2E', loggedAt: new Date().toISOString(), evaluation: null, incident: null, roleChange: null }
+    let entry: Record<string, unknown>
+    if (kind === 'evaluations') {
+      const talentReview = (CATALOGS['talent-reviews'] as Named[]).find((item) => item.id === input.talentReviewId)
+      entry = { ...base, type: 'EVALUATION', title: null, description: input.comment ?? null, evaluation: { kind: input.kind, talentReview, rating: input.rating, feedbackSource: input.feedbackSource ?? null } }
+    } else if (kind === 'incidents') {
+      entry = { ...base, type: 'INCIDENT', title: input.title, description: input.description, incident: { type: input.type, severity: input.severity } }
+    } else {
+      entry = { ...base, type: 'RECOGNITION', title: input.title, description: input.description }
+    }
+    this.entriesOf(resourceId).push(entry)
+    return { status: 201, body: entry }
+  }
+
   private findResource(id: string): FakeResource | undefined {
     return this.resources.find((item) => item.id === Number(id))
   }
@@ -452,18 +563,46 @@ export class FakeApi {
   }
 
   /** Tablero summary (SCRUM-256 and SCRUM-260): the «Vencen en 30 días» card is the number of ends */
+  /**
+   * Tablero summary (SCRUM-256, 258, 260) computed from the same resources the roster serves, so a test
+   * can check that the Tablero and Recursos agree (SCRUM-273: "chart counts match Recursos").
+   */
   private dashboardSummary() {
+    const active = this.resources.filter((item) => item.status !== 'BAJA')
+    const withProject = active.filter((item) => item.projectId !== null)
+    const projectOf = (id: number | null) => PROJECTS.find((project) => project.id === id)
+    const clientIds = new Set(withProject.map((item) => projectOf(item.projectId)?.clientId))
+    const withoutRole = active.filter((item) => item.clientRoleId === null).length
     return {
       indicators: {
-        activeResources: 130,
-        clients: 2,
-        activeProjects: 3,
+        activeResources: active.length,
+        clients: clientIds.size,
+        activeProjects: new Set(withProject.map((item) => item.projectId)).size,
         internalClients: [],
         dueIn30Days: this.upcomingEnds.length,
-        withoutClientRole: 0,
-        withoutClientRolePercent: 0,
+        withoutClientRole: withoutRole,
+        withoutClientRolePercent: active.length ? Math.round((withoutRole * 100) / active.length) : 0,
       },
-      clients: CLIENTS.filter((client) => client.active).map((client) => ({ id: client.id, name: client.name, internal: false, resources: 65 })),
+      clients: CLIENTS.filter((client) => clientIds.has(client.id)).map((client) => ({
+        id: client.id,
+        name: client.name,
+        internal: false,
+        resources: withProject.filter((item) => projectOf(item.projectId)?.clientId === client.id).length,
+      })),
+      statuses: (Object.keys(STATUS_LABEL) as StatusCode[]).map((code) => ({
+        code,
+        label: STATUS_LABEL[code],
+        resources: this.resources.filter((item) => item.status === code).length,
+      })),
+      situations: [
+        { code: 'ASIGNADO', label: 'Asignado', resources: withProject.length },
+        { code: 'SIN_PROYECTO', label: 'Sin proyecto', resources: active.length - withProject.length },
+      ],
+      roles: CLIENT_ROLES.map((role) => ({
+        id: role.id,
+        name: role.name,
+        resources: active.filter((item) => item.clientRoleId === role.id).length,
+      })),
       upcomingEnds: this.upcomingEnds,
     }
   }
@@ -490,6 +629,14 @@ export class FakeApi {
         return resource ? { status: 200, body: this.detail(resource) } : { status: 404, body: { code: 'NOT_FOUND', detail: 'No existe el recurso.' } }
       },
     },
+    // SCRUM-220 · «Quitar del proyecto»: Estado Baja con motivo y fecha
+    { method: 'POST', path: /^\/planner\/resources\/(\d+)\/termination$/, reply: ([, id], _, body) => this.terminate(id, body) },
+    // SCRUM-242 · registro de Líder NPD (solo el empleado, sin proyecto)
+    { method: 'POST', path: /^\/planner\/resources\/npd-leads$/, reply: (_, __, body) => this.createNpdLead(body) },
+    // SCRUM-102, 60-63 · historial del colaborador
+    { method: 'GET', path: /^\/history\/resources\/(\d+)\/timeline$/, reply: ([, id], params) => ({ status: 200, body: this.timeline(Number(id), params) }) },
+    { method: 'GET', path: /^\/history\/resources\/(\d+)\/timeline\/summary$/, reply: ([, id]) => ({ status: 200, body: this.timelineSummary(Number(id)) }) },
+    { method: 'POST', path: /^\/history\/resources\/(\d+)\/(evaluations|incidents|recognitions)$/, reply: ([, id, kind], _, body) => this.logEntry(Number(id), kind, body) },
     { method: 'PUT', path: /^\/planner\/resources\/(\d+)$/, reply: ([, id], _, body) => this.update(id, body) },
     { method: 'POST', path: /^\/planner\/resources$/, reply: (_, __, body) => this.create(body) },
     {
