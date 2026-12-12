@@ -78,7 +78,7 @@ const entries: TimelineEntry[] = [
     loggedBy: 'ricardo.him',
     loggedAt: '2026-02-11T09:30:00Z',
     evaluation: null,
-    incident: { type: 'Asistencia', severity: 'LOW' },
+    incident: { type: 'ATTENDANCE', severity: 'LOW' },
     roleChange: null,
   },
   {
@@ -264,7 +264,10 @@ describe('CollaboratorTimelinePage', () => {
     expect(screen.getByText('Reconocimiento del cliente')).toBeInTheDocument()
     expect(screen.getByText('Tipo')).toBeInTheDocument()
     expect(screen.getAllByText('Severidad')).toHaveLength(2)
-    expect(screen.getByText('Leve')).toBeInTheDocument()
+    expect(screen.getByText('Asistencia')).toBeInTheDocument()
+    expect(screen.queryByText('ATTENDANCE')).not.toBeInTheDocument()
+    expect(screen.getByText('Baja')).toBeInTheDocument()
+    expect(screen.queryByText('Leve')).not.toBeInTheDocument()
     expect(screen.getByText('Alta')).toBeInTheDocument()
     expect(screen.getByText('Rol QA Funcional → QA Automation · Nivel 2 → Nivel 3 · Caja de Ahorros · Banca en línea')).toBeInTheDocument()
     expect(screen.getAllByText(/Registrado por ricardo.him/)).toHaveLength(4)
@@ -285,6 +288,21 @@ describe('CollaboratorTimelinePage', () => {
     expect(screen.getByText('Riesgo de rotación (IA)')).toBeInTheDocument()
     expect(screen.getByText('Próximamente. Se calculará con este historial.')).toBeInTheDocument()
     expect(getTimelineSummary).toHaveBeenCalledOnce()
+  })
+
+  it('disables the register-entry action for a collaborator on Baja', async () => {
+    mocks.useResourceDetail.mockReturnValue({
+      resource: { ...resource, status: { code: 'BAJA', label: 'Baja' } },
+      loading: false,
+      error: undefined,
+      refetch: vi.fn(),
+    })
+    renderPage()
+
+    const button = await screen.findByRole('button', { name: 'Registrar entrada' })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('title', 'No se pueden registrar entradas: el colaborador está de Baja.')
+    expect(button).toHaveAccessibleDescription('No se pueden registrar entradas: el colaborador está de Baja.')
   })
 
   it.each(['customer-success', 'guest', 'npd-leader'])(
