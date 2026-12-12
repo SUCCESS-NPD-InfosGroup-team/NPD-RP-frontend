@@ -27,6 +27,7 @@ const summary: DashboardSummary = {
   statuses: [],
   situations: [],
   roles: [],
+  upcomingEnds: [],
 }
 
 function mockSummary(value: DashboardSummary): DashboardApi {
@@ -79,6 +80,7 @@ describe('DashboardSummarySection', () => {
       statuses: [],
       situations: [],
       roles: [],
+      upcomingEnds: [],
     }
     mockedGetDashboardApi.mockResolvedValue(mockSummary(emptySummary))
     render(<DashboardSummarySection />)

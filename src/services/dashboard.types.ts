@@ -1,3 +1,5 @@
+import type { ArrivalEvent } from './arrivals.types'
+
 export interface DashboardIndicators {
   activeResources: number
   clients: number
@@ -33,4 +35,9 @@ export interface DashboardSummary {
   statuses: CategoryResources[]
   situations: CategoryResources[]
   roles: RoleResources[]
+  /**
+   * «Vencimientos próximos» (HE-07-HU-03, SCRUM-260): contract, assignment and probation ends of the
+   * next 30 days, nearest first. Same rows as «Arribos próximos»; its size is `indicators.dueIn30Days`.
+   */
+  upcomingEnds: ArrivalEvent[]
 }
