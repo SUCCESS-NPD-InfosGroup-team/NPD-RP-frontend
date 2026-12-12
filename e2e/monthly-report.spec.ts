@@ -1,94 +1,65 @@
-import * as XLSX from 'xlsx'
 import { test, expect } from './support/test'
 
-/** SCRUM-275 · Tablero: reporte mensual de ingresos y salidas */
+/**
+ * SCRUM-104 · Tablero › Reporte mensual (HU-02, frontend SCRUM-266, backend SCRUM-265).
+ * La API simulada sigue el contrato de GET /reports/monthly, /{period} y /{period}/movements.
+ */
 test.describe('Tablero · reporte mensual', () => {
-  test('E2E-REP-01 muestra historial, detalle del mes y pide el Excel del mes', async ({ page, open, api }) => {
+  test('E2E-REP-01 abre el último mes generado con cifras, gráfico y movimientos (CA-01, CA-05)', async ({ page, open, api }) => {
     await open('/tablero/reporte-mensual')
 
-    // Se registra DESPUÉS de open(): el último page.route tiene prioridad sobre el de fakeApi
-    // ('**/api/v1/**'). Coincide con …/reports/monthly/2026-11/file?format=xlsx pero NO con el
-    // detalle JSON (…/2026-11), que sigue atendiendo fakeApi.
-    await page.route(
-      (url) => /\/reports\/monthly\/2026-11(\/.+|\?.+)/.test(url.pathname + url.search),
-      async (route) => {
-        const workbook = XLSX.utils.book_new()
-        XLSX.utils.book_append_sheet(
-          workbook,
-          XLSX.utils.json_to_sheet([{ 'Número empleado': '1324', Nombre: 'Laura Arango Morales' }]),
-          'Ingresos',
-        )
-        XLSX.utils.book_append_sheet(
-          workbook,
-          XLSX.utils.json_to_sheet([{ 'Número empleado': '1138', Nombre: 'Daniela Lozano Peña' }]),
-          'Salidas',
-        )
-        const raw = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          headers: {
-            'Content-Disposition': 'attachment; filename="reporte-mensual-2026-11.xlsx"',
-            'Access-Control-Expose-Headers': 'Content-Disposition',
-          },
-          body: new Uint8Array(raw),
-        })
-      },
-    )
+    const month = page.getByRole('combobox', { name: 'Mes' })
+    await expect(month).toHaveValue('2026-11')
+    await expect(page.getByText(/^Generado el 01 dic 2026/)).toBeVisible()
 
-    await expect(
-      page.getByRole('heading', { name: 'Tablero — Reporte mensual de ingresos y salidas' }),
-    ).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Noviembre 2026 (2026-11)' })).toBeVisible()
-    await expect(page.getByText('Laura Arango Morales')).toBeVisible()
-    await expect(page.getByText('Daniela Lozano Peña')).toBeVisible()
+    const figures = page.locator('.monthly-report__figures')
+    await expect(figures).toContainText('Total de colaboradores51')
+    await expect(figures).toContainText('Altas3')
+    await expect(figures).toContainText('Bajas2')
+    await expect(figures).toContainText('Variación neta+1')
+    await expect(figures).toContainText('no estaban en el reporte de octubre')
 
-    const downloadButton = page.getByRole('button', { name: 'Descargar reporte-mensual-2026-11.xlsx' })
-    await expect(downloadButton).toBeEnabled()
+    await expect(page.getByRole('img', { name: /Noviembre 2026: 3 altas, 2 bajas/ })).toBeVisible()
+    await expect(page.getByText('Últimos 12 meses · noviembre resaltado')).toBeVisible()
 
-    // NOTA: aquí se verifica que el botón pida el archivo correcto (mes y formato), no que el
-    // navegador lo guarde. En esta configuración Chromium no emite el evento "download" para la
-    // respuesta simulada, así que no se afirma sobre el guardado del archivo.
-    const [fileRequest] = await Promise.all([
-      page.waitForRequest(
-        (request) => request.method() === 'GET' && /\/reports\/monthly\/2026-11\/file\?format=xlsx$/.test(request.url()),
-      ),
-      downloadButton.click(),
-    ])
-    expect(fileRequest.url()).toContain('format=xlsx')
+    const table = page.getByRole('table')
+    await expect(table.getByRole('row')).toHaveCount(6)
+    await expect(table).toContainText('Laura Arango Morales #1324')
+    await expect(table).toContainText('Estado Baja · Renuncia voluntaria')
+    await expect(page.getByText('5 registros')).toBeVisible()
 
-    expect(api.callsTo('GET', /^\/planner\/api\/v1\/reports\/monthly$/).length).toBeGreaterThan(0)
-    expect(api.callsTo('GET', /^\/planner\/api\/v1\/reports\/monthly\/2026-11$/).length).toBeGreaterThan(0)
+    expect(api.callsTo('GET', /^\/reports\/monthly$/).length).toBeGreaterThan(0)
+    expect(api.callsTo('GET', /^\/reports\/monthly\/2026-11\/movements$/).length).toBeGreaterThan(0)
   })
 
-  test('E2E-REP-02 muestra mes sin movimientos, primer reporte y alerta en mes fallido', async ({ page, open }) => {
+  test('E2E-REP-02 mes fallido, mes sin movimientos y primer reporte (CA-02)', async ({ page, open }) => {
     await open('/tablero/reporte-mensual')
+    const month = page.getByRole('combobox', { name: 'Mes' })
+    await expect(month).toHaveValue('2026-11')
 
-    await page.getByRole('button', { name: 'Septiembre 2026 (2026-09)' }).click()
-    await expect(
-      page.getByText('No se registraron ingresos ni salidas durante este mes.'),
-    ).toBeVisible()
+    await month.selectOption('2026-10')
+    await expect(page.getByRole('alert')).toContainText('No se pudo generar el reporte de octubre')
+    await expect(page.getByRole('alert')).toContainText('Se reintenta automáticamente cada hora.')
+    await expect(page.getByText('Falló la generación')).toBeVisible()
+    await expect(page.getByRole('table')).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Agosto 2026 (2026-08)' }).click()
-    await expect(
-      page.getByText('Este es el primer reporte registrado (sin mes previo de comparación, ingresos en 0).'),
-    ).toBeVisible()
+    await month.selectOption('2026-09')
+    await expect(page.getByText('No hubo altas ni bajas en septiembre.')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Octubre 2026 (2026-10)' }).click()
-    await expect(page.getByRole('alert')).toContainText(
-      'No se pudo completar la generación automática del reporte de octubre.',
-    )
+    await month.selectOption('2026-08')
+    await expect(page.getByText('primer reporte: sin mes anterior para comparar')).toBeVisible()
+    await expect(page.getByRole('table')).toContainText('Proyecto desactivado')
   })
 
-  test('E2E-REP-03 si falla la carga del historial muestra alerta y permite reintentar', async ({ page, open, api }) => {
-    api.fail(/^GET \/planner\/api\/v1\/reports\/monthly$/, 500, { code: 'INTERNAL', detail: 'Error simulado' }, 99)
+  test('E2E-REP-03 si falla la carga de los meses muestra alerta y permite reintentar', async ({ page, open, api }) => {
+    api.fail(/^GET \/reports\/monthly$/, 500, { code: 'INTERNAL', detail: 'Error simulado' }, 99)
     await open('/tablero/reporte-mensual')
 
     const alert = page.getByRole('alert')
-    await expect(alert).toBeVisible()
+    await expect(alert).toContainText('No se pudieron cargar los meses del reporte mensual.')
 
     api.clearFailures()
     await alert.getByRole('button', { name: 'Reintentar' }).click()
-    await expect(page.getByRole('button', { name: 'Noviembre 2026 (2026-11)' })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Mes' })).toHaveValue('2026-11')
   })
 })
