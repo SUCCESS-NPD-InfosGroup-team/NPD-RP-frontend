@@ -178,7 +178,7 @@ export interface LogEvaluationRequest {
   talentReviewId: number
   rating: number
   feedbackSource?: string | null
-  description?: string | null
+  comment?: string | null
 }
 
 export type IncidentType = 'ATTENDANCE' | 'CONDUCT' | 'WORK_QUALITY' | 'OTHER'

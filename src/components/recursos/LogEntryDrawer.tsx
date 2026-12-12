@@ -53,7 +53,7 @@ const API_FIELD_MAP: Readonly<Record<EntryType, Readonly<Record<string, FieldId>
   EVALUATION: {
     talentReviewId: 'eval-talent-review',
     rating: 'eval-rating',
-    description: 'eval-description',
+    comment: 'eval-description',
   },
   RECOGNITION: {
     title: 'recognition-title',
@@ -302,7 +302,7 @@ function LogEntryPanel({
           talentReviewId: Number(talentReviewId),
           rating: Number(rating),
           feedbackSource: feedbackSource.trim() || null,
-          description: description.trim() || null,
+          comment: description.trim() || null,
         })
       }
       onSaved()

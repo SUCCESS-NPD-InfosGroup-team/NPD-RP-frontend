@@ -374,7 +374,7 @@ export const historyMock = {
       type: 'EVALUATION',
       date: today,
       title: null,
-      description: payload.description?.trim() ? payload.description.trim() : null,
+      description: payload.comment?.trim() ? payload.comment.trim() : null,
       loggedBy: 'Administrador de Operaciones',
       loggedAt: nowIso,
       evaluation: {

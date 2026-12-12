@@ -337,8 +337,8 @@ function TimelineCard({
         <div className="collaborator-timeline-page__logged">
           {entry.type === 'ROLE_CHANGE' ? <LockKeyhole aria-hidden="true" /> : <PencilLine aria-hidden="true" />}
           <span>{entry.type === 'ROLE_CHANGE'
-            ? `Automático al guardar el registro · cambio de ${entry.loggedBy === 'system' ? 'sistema' : entry.loggedBy}, ${formatShortDate(entry.loggedAt.slice(0, 10))} · no se puede editar`
-            : `Registrado por ${entry.loggedBy} · ${formatShortDate(entry.loggedAt.slice(0, 10))}`}</span>
+            ? `Automático al guardar el registro · cambio de ${entry.loggedBy === 'system' ? 'sistema' : entry.loggedBy}, ${formatShortDate(bogotaDate(entry.loggedAt))} · no se puede editar`
+            : `Registrado por ${entry.loggedBy} · ${formatShortDate(bogotaDate(entry.loggedAt))}`}</span>
         </div>
       </button>
     </article>
@@ -512,6 +512,18 @@ function getInitials(name: string): string {
     .slice(0, 2)
     .map((part) => part[0].toLocaleUpperCase('es'))
     .join('')
+}
+
+/** Día calendario (aaaa-mm-dd) de un instante en hora de Colombia: `loggedAt` viene en UTC. */
+function bogotaDate(instant: string): string {
+  const date = new Date(instant)
+  if (Number.isNaN(date.getTime())) return instant
+  return new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: 'America/Bogota',
+  }).format(date)
 }
 
 function formatShortDate(value: string): string {
