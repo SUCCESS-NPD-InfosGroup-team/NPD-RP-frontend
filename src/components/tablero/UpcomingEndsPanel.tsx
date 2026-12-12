@@ -4,9 +4,11 @@ import { ARRIVAL_TYPE_META, countLabel, formatRemaining, isUrgent } from '../arr
 import { ArrowRightIcon } from '../icons'
 import { Chip } from '../ui/Chip'
 import type { ArrivalEvent } from '../../services/arrivals.types'
-import { UPCOMING_ENDS_WINDOW_DAYS } from '../../services/dashboard.types'
 import { formatShortDate } from '../../utils/dates'
 import './UpcomingEndsPanel.css'
+
+/** Window of the panel: today to today + 30 days, both included (same as `upcomingEnds` and `dueIn30Days`) */
+const UPCOMING_ENDS_WINDOW_DAYS = 30
 
 interface UpcomingEndsPanelProps {
   /** `upcomingEnds` of the Tablero summary (SCRUM-260), already sorted by date */
