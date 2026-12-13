@@ -75,6 +75,11 @@ export const dashboardMockSummary: DashboardSummary = {
     { id: '21', name: 'Scrum Master', resources: 1 },
     { id: '25', name: 'UX Designer', resources: 1 },
   ],
+  genders: [
+    { code: 'F', label: 'Femenino', resources: 68 },
+    { code: 'M', label: 'Masculino', resources: 90 },
+    { code: 'NO_ESPECIFICADO', label: 'No especificado', resources: 3 },
+  ],
   upcomingEnds,
 }
 
@@ -101,6 +106,11 @@ export const emptyDashboardMockSummary: DashboardSummary = {
     { code: 'LIDER_NPD', label: 'Líder NPD', resources: 0 },
   ],
   roles: [],
+  genders: [
+    { code: 'F', label: 'Femenino', resources: 0 },
+    { code: 'M', label: 'Masculino', resources: 0 },
+    { code: 'NO_ESPECIFICADO', label: 'No especificado', resources: 0 },
+  ],
   upcomingEnds: [],
 }
 

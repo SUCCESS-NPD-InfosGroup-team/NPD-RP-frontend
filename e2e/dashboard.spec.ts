@@ -37,6 +37,23 @@ test.describe('Tablero · resumen', () => {
     expect(total).toBeGreaterThan(130)
   })
 
+  test('E2E-TAB-05 la distribución por género suma los recursos activos y no abre listas (SCRUM-110)', async ({ page, open, api }) => {
+    await open('/tablero')
+
+    const chart = page.getByRole('img', { name: /^Distribución por género: Femenino: \d+ \(\d+ %\); Masculino: \d+ \(\d+ %\); No especificado: 0 \(0 %\)$/ })
+    await expect(chart).toBeVisible()
+    const label = (await chart.getAttribute('aria-label')) ?? ''
+    const total = [...label.matchAll(/: (\d+) \(/g)].reduce((sum, [, value]) => sum + Number(value), 0)
+    const active = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Recursos activos' }) })
+    await expect(active.locator('.dashboard-card__value')).toHaveText(String(total))
+
+    // Solo datos agregados: hacer clic en un segmento no abre nada ni pide personas
+    const calls = api.callsTo('GET', /.*/).length
+    await chart.click({ position: { x: 66, y: 8 } })
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(api.callsTo('GET', /.*/)).toHaveLength(calls)
+  })
+
   test('E2E-TAB-03 si falla la carga muestra el error y deja reintentar', async ({ page, open, api }) => {
     api.fail(/^GET \/insights\/dashboard\/summary$/, 500, { code: 'INTERNAL', detail: 'Error simulado' }, 99)
     await open('/tablero')
