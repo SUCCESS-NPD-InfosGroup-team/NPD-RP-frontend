@@ -2,6 +2,7 @@ import { apiFetch } from './api'
 import { read } from './projects.api'
 import type {
   MonthlyMovementsResponse,
+  MonthlyReportFormat,
   MonthlyReportDetail,
   MonthlyReportListResponse,
 } from './monthlyReports.types'
@@ -32,6 +33,15 @@ export const monthlyReportsApi = {
     signal?: AbortSignal,
   ): Promise<MonthlyMovementsResponse> {
     return read(await apiFetch('reports', `${month(period)}/movements?${pageQuery(page, size)}`, { signal }))
+  },
+
+  /** Deja en la auditoría quién descargó el mes, cuándo y en qué formato (HU-03 CA-03). Responde 204. */
+  async recordDownload(period: string, format: MonthlyReportFormat): Promise<void> {
+    const response = await apiFetch('reports', `${month(period)}/downloads`, {
+      method: 'POST',
+      body: JSON.stringify({ format }),
+    })
+    if (!response.ok) await read(response)
   },
 }
 
