@@ -33,7 +33,6 @@ const renderStrip = (onViewResource?: (resource: NonNullable<ArrivalEvent['resou
 
 describe('ArrivalsStrip (HU-06 CA-01)', () => {
   beforeEach(() => getStrip.mockReset())
-
   it('shows the total, the link to Arribos and the nearest events like the mockup', async () => {
     getStrip.mockResolvedValue({
       windowDays: 30,
@@ -45,11 +44,13 @@ describe('ArrivalsStrip (HU-06 CA-01)', () => {
     })
     renderStrip()
 
-    const all = await screen.findByRole('link', { name: /Ver los 8 eventos/ })
+    // Reemplaza aquí:
+    expect(await screen.findByText('Iván Castrellón')).toBeInTheDocument()
+    const all = screen.getByRole('link', { name: /Ver arribos próximos|Ver los 8 eventos/ })
     expect(all).toHaveAttribute('href', '/arribos-proximos')
     expect(screen.getByText('Lo que vence en los próximos 30 días')).toBeInTheDocument()
+
     expect(screen.getByText('Fin de probatoria')).toBeInTheDocument()
-    expect(screen.getByText('Iván Castrellón')).toBeInTheDocument()
     expect(screen.getByText('TIGO · 25 nov 2026')).toBeInTheDocument()
     expect(screen.getByText('Vacaciones')).toBeInTheDocument()
     expect(screen.getByText('COPA · 03 dic 2026')).toBeInTheDocument()

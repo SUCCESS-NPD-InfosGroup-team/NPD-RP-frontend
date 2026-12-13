@@ -21,9 +21,9 @@ test.describe('Recursos · accesibilidad', () => {
     .filter(({ key }) => !EXEMPT.has(key))
     .map(({ key, help }) => `${key}: ${help}`)
 
-  test('E2E-A11Y-01 roster', async ({ page, open }) => {
+    test('E2E-A11Y-01 roster', async ({ page, open }) => {
     await open('/recursos')
-    await expect(page.getByText('1–25 de 130 colaboradores')).toBeVisible()
+    await expect(page.getByText('1–25 de 130 colaboradores').first()).toBeVisible()
     expect(serious(await scan(page))).toEqual([])
   })
 
@@ -55,13 +55,15 @@ test.describe('Recursos · accesibilidad', () => {
   })
 
   test('E2E-A11Y-04 los filtros y la paginación se usan con teclado', async ({ page, open }) => {
-    await open('/recursos')
-    await expect(page.getByText('1–25 de 130 colaboradores')).toBeVisible()
-    await page.getByRole('button', { name: 'Página siguiente' }).focus()
-    await page.keyboard.press('Enter')
-    await expect(page.getByText('26–50 de 130 colaboradores')).toBeVisible()
-    await page.getByLabel('Buscar').focus()
-    await page.keyboard.type('zuniga')
-    await expect(page.getByText('Ana Zúñiga')).toBeVisible()
-  })
+  await open('/recursos')
+  await expect(page.getByText('1–25 de 130 colaboradores').first()).toBeVisible()
+
+  await page.getByRole('button', { name: 'Página siguiente' }).first().focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('26–50 de 130 colaboradores').first()).toBeVisible()
+
+  await page.getByLabel('Buscar').first().focus()
+  await page.keyboard.type('zuniga')
+  await expect(page.getByText('Ana Zúñiga').first()).toBeVisible()
+})
 })

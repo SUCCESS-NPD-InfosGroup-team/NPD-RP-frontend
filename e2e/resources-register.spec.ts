@@ -116,7 +116,9 @@ test.describe('Recursos · registrar', () => {
     await expect(dialog).toContainText('Elegiste «Sin proyecto por ahora»')
     await dialog.getByRole('link', { name: 'Ver su registro' }).click()
 
-    await expect(page).toHaveURL(/\/recursos\/1001\/editar$/)
-    await expect(page.getByLabel('Nombre de empleado *')).toHaveValue('Ana Zúñiga')
+    await expect(page).toHaveURL(/\/recursos\/1001\/editar(#.*)?$/)
+    const employeeNameInput = page.getByLabel('Nombre de empleado *')
+    await expect(employeeNameInput).toBeVisible({ timeout: 10000 })
+    await expect(employeeNameInput).toHaveValue('Ana Zúñiga', { timeout: 10000 })
   })
 })

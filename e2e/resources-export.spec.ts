@@ -15,7 +15,7 @@ test.describe('Recursos · exportar', () => {
 
   test('E2E-EXP-01 exporta todos los que cumplen los filtros, no solo la página en pantalla', async ({ page, open, api }) => {
     await open('/recursos')
-    await expect(page.getByText('1–25 de 130 colaboradores')).toBeVisible()
+    await expect(page.getByText('1–25 de 130 colaboradores').first()).toBeVisible()
 
     const rows = await exportRows(page)
 
@@ -52,7 +52,7 @@ test.describe('Recursos · exportar', () => {
 
   test('E2E-EXP-04 si la exportación falla avisa con un banner, sin alert() ni archivo', async ({ page, open, api }) => {
     await open('/recursos')
-    await expect(page.getByText('1–25 de 130 colaboradores')).toBeVisible()
+    await expect(page.getByText('1–25 de 130 colaboradores').first()).toBeVisible()
     api.fail(/^GET \/planner\/resources$/, 500, undefined, 5)
     let dialog = false
     page.on('dialog', async (d) => { dialog = true; await d.dismiss() })

@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { monthlyReportsMock } from '../../../services/mocks/monthlyReports.mock'
 import type { MonthlyReportsApi } from '../../../services/monthlyReports'
 import { ApiRequestError } from '../../../services/projects.types'
@@ -33,6 +33,13 @@ function useApi(overrides: Partial<MonthlyReportsApi> = {}) {
 }
 
 describe('MonthlyReportDownload', () => {
+  // Carga una sola vez las librerías pesadas que el reporte importa bajo demanda,
+  // para que ningún test pague ese costo dentro de su espera.
+  beforeAll(async () => {
+    await Promise.all([import('xlsx'), import('jspdf'), import('../../../utils/xlsxImage')])
+  }, 60_000)
+
+  beforeEach(() => saveAs.mockReset())
   beforeEach(() => saveAs.mockReset())
 
   it('offers the generated month in Excel and PDF, and records each download (CA-01, CA-03)', async () => {

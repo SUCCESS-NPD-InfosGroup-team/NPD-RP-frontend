@@ -281,19 +281,28 @@ describe('ResourcesPage · BUG-01 real search API', () => {
     mockedSearch.mockResolvedValue(buildResourceSearchResponse(items, { totalElements: 60, totalPages: 3 }));
     renderPage();
 
-    expect(await screen.findByText('1–25 de 60 colaboradores')).toBeInTheDocument();
+    const pageRanges = await screen.findAllByText('1–25 de 60 colaboradores');
+    expect(pageRanges).toHaveLength(2);
+    pageRanges.forEach((el) => expect(el).toBeInTheDocument());
     expect(screen.getByText('60 colaboradores, 25 por página.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Página anterior' })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+    const prevButtons = screen.getAllByRole('button', { name: 'Página anterior' });
+    expect(prevButtons).toHaveLength(2);
+    prevButtons.forEach((btn) => expect(btn).toBeDisabled());
+
+    const nextButtons = screen.getAllByRole('button', { name: 'Página siguiente' });
+    expect(nextButtons).toHaveLength(2);
+    fireEvent.click(nextButtons[0]);
+
     await waitFor(() => expect(lastPage()).toBe(2));
-    expect(await screen.findByText('26–50 de 60 colaboradores')).toBeInTheDocument();
-    expect(screen.getByText('Página 2 de 3')).toBeInTheDocument();
+    const page2Ranges = await screen.findAllByText('26–50 de 60 colaboradores');
+    expect(page2Ranges).toHaveLength(2);
+    expect(screen.getAllByText('Página 2 de 3')).toHaveLength(2);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Página anterior' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Página anterior' })[0]);
     await waitFor(() => expect(lastPage()).toBe(1));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Página siguiente' })[0]);
     await waitFor(() => expect(lastPage()).toBe(2));
     fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'zuniga' } });
     await waitFor(() => expect(lastPage()).toBe(1));
@@ -389,7 +398,9 @@ describe('ResourcesPage · BUG-01 real search API', () => {
     mockedSearch.mockResolvedValue(buildResourceSearchResponse([], { totalPages: 0 }));
     renderPage();
     expect(await screen.findByText('Ningún colaborador cumple los filtros.')).toBeInTheDocument();
-    expect(screen.getByText('0 de 0 colaboradores')).toBeInTheDocument();
+    const emptyRanges = screen.getAllByText('0 de 0 colaboradores');
+    expect(emptyRanges).toHaveLength(2);
+    emptyRanges.forEach((el) => expect(el).toBeInTheDocument());
   });
 });
 
@@ -491,7 +502,9 @@ describe('ResourcesPage · BUG-03 edit', () => {
     fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'xyzqwe' } });
 
     expect(await screen.findByText('Ningún recurso coincide con «xyzqwe»')).toBeInTheDocument();
-    expect(screen.getByText('0 de 0 colaboradores')).toBeInTheDocument();
+    const searchEmptyRanges = screen.getAllByText('0 de 0 colaboradores');
+    expect(searchEmptyRanges).toHaveLength(2);
+    searchEmptyRanges.forEach((el) => expect(el).toBeInTheDocument());
 
     const clearSearchBtn = screen.getByRole('button', { name: 'Limpiar búsqueda' });
     const resetAllBtn = screen.getByRole('button', { name: 'Quitar todos los filtros' });
@@ -712,6 +725,83 @@ describe('ResourcesPage · BUG-03 edit', () => {
     expect(screen.queryByRole('checkbox', { name: 'Seleccionar todos' })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: /Seleccionar Ana Torres/i })).not.toBeInTheDocument();
   });
+
+  describe('ResourcesPage · SCRUM-312 timeline legend, bottom pager and remaining-days tooltips', () => {
+  it('renders the timeline legend with all status indicators', async () => {
+    renderPage();
+    await screen.findByText('#1045');
+
+    const legend = screen.getByLabelText('Leyenda del timeline');
+    expect(within(legend).getByText('En el proyecto (inicio del proyecto o contratación → fecha final)')).toBeInTheDocument();
+    expect(within(legend).getByText('Termina en ≤ 30 días')).toBeInTheDocument();
+    expect(within(legend).getByText('Fecha final vencida · pendiente de confirmación')).toBeInTheDocument();
+    expect(within(legend).getByText('Avisos a 30 y 15 días')).toBeInTheDocument();
+    expect(within(legend).getByText('Día 90 de probatoria')).toBeInTheDocument();
+    expect(within(legend).getByText('Vacaciones')).toBeInTheDocument();
+  });
+
+  it('paginates using the bottom paginator buttons', async () => {
+    const items = Array.from({ length: 25 }, (_, index) =>
+      buildResource({ id: index + 1, employeeNumber: String(3000 + index), name: `Colaborador ${index + 1}` }),
+    );
+    mockedSearch.mockResolvedValue(buildResourceSearchResponse(items, { totalElements: 50, totalPages: 2 }));
+    renderPage();
+
+    await screen.findAllByText('1–25 de 50 colaboradores');
+    const nextButtons = screen.getAllByRole('button', { name: 'Página siguiente' });
+    fireEvent.click(nextButtons[1]);
+
+    await waitFor(() => expect(lastPage()).toBe(2));
+    expect(await screen.findAllByText('26–50 de 50 colaboradores')).toHaveLength(2);
+
+    const prevButtons = screen.getAllByRole('button', { name: 'Página anterior' });
+    fireEvent.click(prevButtons[1]);
+    await waitFor(() => expect(lastPage()).toBe(1));
+  });
+
+  it('shows remaining-days tooltips, 30/15-day marks, and expired confirmation badges on timeline bars', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date('2026-11-10T12:00:00Z'));
+
+      mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+        buildResource({
+          id: 1,
+          name: 'Por vencer pronto',
+          assignmentStart: '2026-09-01',
+          assignmentEnd: '2026-11-20',
+          indefinite: false,
+        }),
+        buildResource({
+          id: 2,
+          name: 'Vence hoy',
+          assignmentStart: '2026-09-01',
+          assignmentEnd: '2026-11-10',
+          indefinite: false,
+        }),
+        buildResource({
+          id: 3,
+          name: 'Ya vencido',
+          assignmentStart: '2026-09-01',
+          assignmentEnd: '2026-11-05',
+          indefinite: false,
+        }),
+      ]));
+
+      renderPage();
+
+      expect(await screen.findByText('Por vencer pronto')).toBeInTheDocument();
+      expect(screen.getByText('D-10')).toHaveAttribute('title', 'Quedan 10 días de asignación');
+      expect(screen.getAllByTitle('Faltan 30d').length).toBeGreaterThan(0);
+      expect(screen.getAllByTitle('Faltan 15d').length).toBeGreaterThan(0);
+
+      expect(screen.getByText('D-0')).toHaveAttribute('title', 'Quedan 0 días de asignación (vence hoy)');
+      expect(screen.getByText('Venció · confirmar')).toHaveAttribute('title', 'La fecha final venció hace 5 días · pendiente de confirmación');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 });
 });
 });
