@@ -725,6 +725,83 @@ describe('ResourcesPage · BUG-03 edit', () => {
     expect(screen.queryByRole('checkbox', { name: 'Seleccionar todos' })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: /Seleccionar Ana Torres/i })).not.toBeInTheDocument();
   });
+
+  describe('ResourcesPage · SCRUM-312 timeline legend, bottom pager and remaining-days tooltips', () => {
+  it('renders the timeline legend with all status indicators', async () => {
+    renderPage();
+    await screen.findByText('#1045');
+
+    const legend = screen.getByLabelText('Leyenda del timeline');
+    expect(within(legend).getByText('En el proyecto (inicio del proyecto o contratación → fecha final)')).toBeInTheDocument();
+    expect(within(legend).getByText('Termina en ≤ 30 días')).toBeInTheDocument();
+    expect(within(legend).getByText('Fecha final vencida · pendiente de confirmación')).toBeInTheDocument();
+    expect(within(legend).getByText('Avisos a 30 y 15 días')).toBeInTheDocument();
+    expect(within(legend).getByText('Día 90 de probatoria')).toBeInTheDocument();
+    expect(within(legend).getByText('Vacaciones')).toBeInTheDocument();
+  });
+
+  it('paginates using the bottom paginator buttons', async () => {
+    const items = Array.from({ length: 25 }, (_, index) =>
+      buildResource({ id: index + 1, employeeNumber: String(3000 + index), name: `Colaborador ${index + 1}` }),
+    );
+    mockedSearch.mockResolvedValue(buildResourceSearchResponse(items, { totalElements: 50, totalPages: 2 }));
+    renderPage();
+
+    await screen.findAllByText('1–25 de 50 colaboradores');
+    const nextButtons = screen.getAllByRole('button', { name: 'Página siguiente' });
+    fireEvent.click(nextButtons[1]);
+
+    await waitFor(() => expect(lastPage()).toBe(2));
+    expect(await screen.findAllByText('26–50 de 50 colaboradores')).toHaveLength(2);
+
+    const prevButtons = screen.getAllByRole('button', { name: 'Página anterior' });
+    fireEvent.click(prevButtons[1]);
+    await waitFor(() => expect(lastPage()).toBe(1));
+  });
+
+  it('shows remaining-days tooltips, 30/15-day marks, and expired confirmation badges on timeline bars', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date('2026-11-10T12:00:00Z'));
+
+      mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+        buildResource({
+          id: 1,
+          name: 'Por vencer pronto',
+          assignmentStart: '2026-09-01',
+          assignmentEnd: '2026-11-20',
+          indefinite: false,
+        }),
+        buildResource({
+          id: 2,
+          name: 'Vence hoy',
+          assignmentStart: '2026-09-01',
+          assignmentEnd: '2026-11-10',
+          indefinite: false,
+        }),
+        buildResource({
+          id: 3,
+          name: 'Ya vencido',
+          assignmentStart: '2026-09-01',
+          assignmentEnd: '2026-11-05',
+          indefinite: false,
+        }),
+      ]));
+
+      renderPage();
+
+      expect(await screen.findByText('Por vencer pronto')).toBeInTheDocument();
+      expect(screen.getByText('D-10')).toHaveAttribute('title', 'Quedan 10 días de asignación');
+      expect(screen.getAllByTitle('Faltan 30d').length).toBeGreaterThan(0);
+      expect(screen.getAllByTitle('Faltan 15d').length).toBeGreaterThan(0);
+
+      expect(screen.getByText('D-0')).toHaveAttribute('title', 'Quedan 0 días de asignación (vence hoy)');
+      expect(screen.getByText('Venció · confirmar')).toHaveAttribute('title', 'La fecha final venció hace 5 días · pendiente de confirmación');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 });
 });
 });
