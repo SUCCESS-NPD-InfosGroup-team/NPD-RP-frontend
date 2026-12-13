@@ -37,6 +37,24 @@ describe('monthlyReportsApi', () => {
     expect(apiFetch).toHaveBeenCalledWith('reports', '/monthly/2026-09/movements?page=0&size=25', { signal: undefined })
   })
 
+  it('records a download of a month in the audit log (HU-03 CA-03)', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ ok: true, status: 204 } as Response)
+    await expect(monthlyReportsApi.recordDownload('2026-09', 'PDF')).resolves.toBeUndefined()
+    expect(apiFetch).toHaveBeenCalledWith('reports', '/monthly/2026-09/downloads', {
+      method: 'POST',
+      body: JSON.stringify({ format: 'PDF' }),
+    })
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('turns a refused download record into the API error', async () => {
+    const refused = { ok: false, status: 404 } as Response
+    vi.mocked(apiFetch).mockResolvedValue(refused)
+    vi.mocked(read).mockRejectedValue(new Error('NOT_FOUND'))
+    await expect(monthlyReportsApi.recordDownload('2026-08', 'XLSX')).rejects.toThrow('NOT_FOUND')
+    expect(read).toHaveBeenCalledWith(refused)
+  })
+
   it('uses the mock only in dev with VITE_USE_MOCK_API', async () => {
     expect(await getMonthlyReportsApi()).toBe(monthlyReportsApi)
     vi.stubEnv('DEV', true)

@@ -3,6 +3,9 @@ export type MonthlyReportStatus = 'GENERATED' | 'NOT_GENERATED' | 'FAILED'
 
 export type MovementType = 'HIRE' | 'DEPARTURE'
 
+/** Formatos de descarga de un mes (HU-03 CA-01). */
+export type MonthlyReportFormat = 'XLSX' | 'PDF'
+
 export type MovementReasonCode =
   | 'NEW_IN_REPORT'
   | 'REMOVED_FROM_PROJECT'
