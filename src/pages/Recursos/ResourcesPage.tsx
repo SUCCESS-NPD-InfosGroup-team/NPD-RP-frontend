@@ -913,6 +913,7 @@ useEffect(() => {
 
         {/* TABLA + TIMELINE */}
         {viewMode === 'roster' ? (
+        <>
         <div style={{ display: 'flex', minHeight: 400 }}>
 
           {/* IZQUIERDA (conserva checkboxes de selección múltiple de tus compañeros) */}
@@ -1084,11 +1085,53 @@ useEffect(() => {
             </span>
 
             {bar.expired ? (
-              <span style={{ position: 'absolute', top: 9, left: `calc(${bar.left + bar.width}% + 6px)`, backgroundColor: C.danger, color: '#fff', fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 3, whiteSpace: 'nowrap', zIndex: 7 }}>
+              <span
+                title={
+                  bar.daysLeft !== null
+                    ? `La fecha final venció hace ${Math.abs(bar.daysLeft)} ${Math.abs(bar.daysLeft) === 1 ? 'día' : 'días'} · pendiente de confirmación`
+                    : 'La fecha final venció · pendiente de confirmación'
+                }
+                style={{
+                  position: 'absolute',
+                  top: 9,
+                  left: `calc(${bar.left + bar.width}% + 6px)`,
+                  backgroundColor: C.danger,
+                  color: '#fff',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  padding: '1px 6px',
+                  borderRadius: 3,
+                  whiteSpace: 'nowrap',
+                  zIndex: 7,
+                  pointerEvents: 'auto',
+                  cursor: 'help',
+                }}
+              >
                 Venció · confirmar
               </span>
             ) : bar.ending ? (
-              <span style={{ position: 'absolute', top: 9, left: `calc(${bar.left + bar.width}% + 6px)`, backgroundColor: C.danger, color: '#fff', fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 3, whiteSpace: 'nowrap', zIndex: 7 }}>
+              <span
+                title={
+                  bar.daysLeft === 0
+                    ? 'Quedan 0 días de asignación (vence hoy)'
+                    : `Quedan ${bar.daysLeft} ${bar.daysLeft === 1 ? 'día' : 'días'} de asignación`
+                }
+                style={{
+                  position: 'absolute',
+                  top: 9,
+                  left: `calc(${bar.left + bar.width}% + 6px)`,
+                  backgroundColor: C.danger,
+                  color: '#fff',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  padding: '1px 6px',
+                  borderRadius: 3,
+                  whiteSpace: 'nowrap',
+                  zIndex: 7,
+                  pointerEvents: 'auto',
+                  cursor: 'help',
+                }}
+              >
                 D-{bar.daysLeft}
               </span>
             ) : bar.endLabel && (
@@ -1128,6 +1171,106 @@ useEffect(() => {
             </div>
           </div>
         </div>
+
+        {/* LEYENDA DEL TIMELINE */}
+        <div
+          aria-label="Leyenda del timeline"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'flex-start',
+            gap: 24,
+            flexWrap: 'wrap',
+            padding: '10px 16px',
+            borderTop: `1px solid ${C.border}`,
+            backgroundColor: C.surface,
+            fontSize: 12,
+            color: C.muted,
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+            <span
+              style={{
+                width: 22,
+                height: 12,
+                borderRadius: 2,
+                backgroundColor: '#FDE3D6',
+                border: '1px solid #F4A582',
+                display: 'inline-block',
+              }}
+            />
+            En el proyecto (inicio del proyecto o contratación → fecha final)
+          </span>
+
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+            <span
+              style={{
+                width: 22,
+                height: 12,
+                borderRadius: 2,
+                backgroundColor: '#FBE4E4',
+                border: '1px solid #E9A3A3',
+                display: 'inline-block',
+              }}
+            />
+            Termina en ≤ 30 días
+          </span>
+
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+            <span
+              style={{
+                width: 22,
+                height: 12,
+                borderRadius: 2,
+                backgroundColor: C.surface,
+                border: `1.5px solid ${C.danger}`,
+                display: 'inline-block',
+              }}
+            />
+            Fecha final vencida · pendiente de confirmación
+          </span>
+
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+            <span
+              style={{
+                width: 2,
+                height: 14,
+                backgroundColor: C.brandBrown,
+                display: 'inline-block',
+              }}
+            />
+            Avisos a 30 y 15 días
+          </span>
+
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+            <span
+              style={{
+                width: 9,
+                height: 9,
+                backgroundColor: C.link,
+                transform: 'rotate(45deg)',
+                display: 'inline-block',
+              }}
+            />
+            Día 90 de probatoria
+          </span>
+
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+            <span
+              style={{
+                width: 22,
+                height: 12,
+                borderRadius: 2,
+                backgroundImage:
+                  'repeating-linear-gradient(45deg, rgba(11,58,122,0.18), rgba(11,58,122,0.18) 3px, transparent 3px, transparent 6px)',
+                border: '1px dashed #60A5FA',
+                display: 'inline-block',
+              }}
+            />
+            Vacaciones
+          </span>
+        </div>
+        </>
         ) : (
 
           /* VISTA TABLA DE 22 COLUMNAS CON NOMBRE FIJO */
@@ -1219,7 +1362,8 @@ useEffect(() => {
                             >
                               {col.getValue(ext)}
                             </td>
-                          );
+
+                            );
                         })}
                       </tr>
                     );
@@ -1229,6 +1373,11 @@ useEffect(() => {
             )}
           </div>
         )}
+      </div>
+
+      {/* PAGINACIÓN INFERIOR (abajo a la izquierda) */}
+      <div style={{ marginTop: 10 }}>
+        <Pager {...pagerProps} />
       </div>
 
       {isAdmin && assignment.selectionError && (

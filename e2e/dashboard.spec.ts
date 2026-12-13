@@ -8,7 +8,7 @@ import { test, expect } from './support/test'
 test.describe('Tablero · resumen', () => {
   test('E2E-TAB-01 las tarjetas coinciden con el roster de Recursos', async ({ page, open }) => {
     await open('/recursos')
-    const range = page.getByText(/^1–25 de \d+ colaboradores$/)
+    const range = page.getByText(/^1–25 de \d+ colaboradores$/).first()
     await expect(range).toBeVisible()
     const rosterTotal = Number((await range.innerText()).match(/de (\d+) colaboradores/)?.[1])
 

@@ -281,19 +281,28 @@ describe('ResourcesPage · BUG-01 real search API', () => {
     mockedSearch.mockResolvedValue(buildResourceSearchResponse(items, { totalElements: 60, totalPages: 3 }));
     renderPage();
 
-    expect(await screen.findByText('1–25 de 60 colaboradores')).toBeInTheDocument();
+    const pageRanges = await screen.findAllByText('1–25 de 60 colaboradores');
+    expect(pageRanges).toHaveLength(2);
+    pageRanges.forEach((el) => expect(el).toBeInTheDocument());
     expect(screen.getByText('60 colaboradores, 25 por página.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Página anterior' })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+    const prevButtons = screen.getAllByRole('button', { name: 'Página anterior' });
+    expect(prevButtons).toHaveLength(2);
+    prevButtons.forEach((btn) => expect(btn).toBeDisabled());
+
+    const nextButtons = screen.getAllByRole('button', { name: 'Página siguiente' });
+    expect(nextButtons).toHaveLength(2);
+    fireEvent.click(nextButtons[0]);
+
     await waitFor(() => expect(lastPage()).toBe(2));
-    expect(await screen.findByText('26–50 de 60 colaboradores')).toBeInTheDocument();
-    expect(screen.getByText('Página 2 de 3')).toBeInTheDocument();
+    const page2Ranges = await screen.findAllByText('26–50 de 60 colaboradores');
+    expect(page2Ranges).toHaveLength(2);
+    expect(screen.getAllByText('Página 2 de 3')).toHaveLength(2);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Página anterior' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Página anterior' })[0]);
     await waitFor(() => expect(lastPage()).toBe(1));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Página siguiente' })[0]);
     await waitFor(() => expect(lastPage()).toBe(2));
     fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'zuniga' } });
     await waitFor(() => expect(lastPage()).toBe(1));
@@ -389,7 +398,9 @@ describe('ResourcesPage · BUG-01 real search API', () => {
     mockedSearch.mockResolvedValue(buildResourceSearchResponse([], { totalPages: 0 }));
     renderPage();
     expect(await screen.findByText('Ningún colaborador cumple los filtros.')).toBeInTheDocument();
-    expect(screen.getByText('0 de 0 colaboradores')).toBeInTheDocument();
+    const emptyRanges = screen.getAllByText('0 de 0 colaboradores');
+    expect(emptyRanges).toHaveLength(2);
+    emptyRanges.forEach((el) => expect(el).toBeInTheDocument());
   });
 });
 
@@ -491,7 +502,9 @@ describe('ResourcesPage · BUG-03 edit', () => {
     fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'xyzqwe' } });
 
     expect(await screen.findByText('Ningún recurso coincide con «xyzqwe»')).toBeInTheDocument();
-    expect(screen.getByText('0 de 0 colaboradores')).toBeInTheDocument();
+    const searchEmptyRanges = screen.getAllByText('0 de 0 colaboradores');
+    expect(searchEmptyRanges).toHaveLength(2);
+    searchEmptyRanges.forEach((el) => expect(el).toBeInTheDocument());
 
     const clearSearchBtn = screen.getByRole('button', { name: 'Limpiar búsqueda' });
     const resetAllBtn = screen.getByRole('button', { name: 'Quitar todos los filtros' });
