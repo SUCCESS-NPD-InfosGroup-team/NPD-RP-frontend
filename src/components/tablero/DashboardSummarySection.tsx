@@ -1,5 +1,6 @@
 import './dashboard.css'
 import { DashboardCards } from './DashboardCards'
+import { GenderChart } from './GenderChart'
 import { RoleChart } from './RoleChart'
 import { ResourcesByClientChart } from './ResourcesByClientChart'
 import { SituationChart } from './SituationChart'
@@ -39,6 +40,7 @@ export function DashboardSummarySection() {
             data={state.summary.roles}
             withoutRoleResources={state.summary.indicators.withoutClientRole}
           />
+          <GenderChart data={state.summary.genders} />
         </div>
       </div>
       <UpcomingEndsPanel ends={state.summary.upcomingEnds} />

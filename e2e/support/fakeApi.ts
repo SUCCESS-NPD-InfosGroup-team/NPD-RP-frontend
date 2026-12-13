@@ -603,6 +603,14 @@ export class FakeApi {
         name: role.name,
         resources: active.filter((item) => item.clientRoleId === role.id).length,
       })),
+      genders: [
+        ...(CATALOGS.genders as Named[]).map((gender) => ({
+          code: gender.name.charAt(0),
+          label: gender.name,
+          resources: active.filter((item) => item.genderId === gender.id).length,
+        })),
+        { code: 'NO_ESPECIFICADO', label: 'No especificado', resources: 0 },
+      ],
       upcomingEnds: this.upcomingEnds,
     }
   }

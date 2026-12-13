@@ -24,6 +24,7 @@ describe('dashboardApi', () => {
       statuses: [{ code: 'ACTIVO', label: 'Activo', resources: 160 }],
       situations: [{ code: 'ASIGNADO', label: 'Asignado', resources: 151 }],
       roles: [{ id: 3, name: 'QA Funcional', resources: 72 }],
+      genders: [{ code: 'F', label: 'Femenino', resources: 70 }],
     })))
 
     await expect(dashboardApi.getSummary()).resolves.toEqual({
@@ -40,6 +41,7 @@ describe('dashboardApi', () => {
       statuses: [{ code: 'ACTIVO', label: 'Activo', resources: 160 }],
       situations: [{ code: 'ASIGNADO', label: 'Asignado', resources: 151 }],
       roles: [{ id: '3', name: 'QA Funcional', resources: 72 }],
+      genders: [{ code: 'F', label: 'Femenino', resources: 70 }],
       // An older backend without SCRUM-260 sends no upcomingEnds: the panel stays empty
       upcomingEnds: [],
     })
@@ -64,6 +66,7 @@ describe('dashboardApi', () => {
       statuses: [],
       situations: [],
       roles: [],
+      genders: [],
     })
   })
 

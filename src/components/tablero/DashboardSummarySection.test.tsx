@@ -33,6 +33,7 @@ const summary: DashboardSummary = {
   statuses: [],
   situations: [],
   roles: [],
+  genders: [],
   upcomingEnds: [],
 }
 
@@ -86,6 +87,7 @@ describe('DashboardSummarySection', () => {
       statuses: [],
       situations: [],
       roles: [],
+      genders: [],
       upcomingEnds: [],
     }
     mockedGetDashboardApi.mockResolvedValue(mockSummary(emptySummary))
