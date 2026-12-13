@@ -76,3 +76,4 @@ Current endpoints in the `reports` module (Operations administrator only):
 - `GET /reports/monthly?page=&size=` (months of the «Reporte mensual» selector)
 - `GET /reports/monthly/{period}` (status, figures and 12-month series of a month, `yyyy-MM`)
 - `GET /reports/monthly/{period}/movements?page=&size=` (hires and departures of a generated month)
+- `POST /reports/monthly/{period}/downloads` with `{ "format": "XLSX" | "PDF" }` (records a download of a generated month in the audit log; 204)

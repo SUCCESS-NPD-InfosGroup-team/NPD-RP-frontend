@@ -683,5 +683,21 @@ export class FakeApi {
       path: /^\/reports\/monthly\/(\d{4}-\d{2})\/movements$/,
       reply: ([, period], params) => ({ status: 200, body: pageOf(MONTHLY_MOVEMENTS[period] ?? [], params, 25) }),
     },
+    // SCRUM-105 · Descarga del reporte mensual: POST /reports/monthly/{period}/downloads registra la auditoría
+    {
+      method: 'POST',
+      path: /^\/reports\/monthly\/(\d{4}-\d{2})\/downloads$/,
+      reply: ([, period], _, body) => {
+        const report = MONTHLY_REPORTS.find((item) => item.period === period)
+        if (!report || report.status !== 'GENERATED') {
+          return { status: 404, body: { code: 'NOT_FOUND', detail: `El reporte de ${period} no está generado.` } }
+        }
+        const format = (body as { format?: string } | null)?.format
+        if (format !== 'XLSX' && format !== 'PDF') {
+          return { status: 400, body: { code: 'VALIDATION_FAILED', detail: 'Formato no válido.' } }
+        }
+        return { status: 204, body: undefined }
+      },
+    },
   ]
 }

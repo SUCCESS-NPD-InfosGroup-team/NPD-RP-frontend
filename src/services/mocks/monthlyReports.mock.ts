@@ -70,4 +70,7 @@ export const monthlyReportsMock: MonthlyReportsApi = {
     const items = all.slice(page * size, (page + 1) * size)
     return { items, page: { number: page, size, totalElements: all.length, totalPages: Math.ceil(all.length / size) } }
   },
+  async recordDownload(period: string) {
+    if (detail(period).status !== 'GENERATED') throw new Error('El mes no está generado.')
+  },
 }

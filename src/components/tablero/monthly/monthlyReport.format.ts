@@ -1,3 +1,5 @@
+import type { MonthlyReportDetail } from '../../../services/monthlyReports'
+
 const MONTHS = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
@@ -56,3 +58,41 @@ export function signed(value: number): string {
   if (value < 0) return `−${Math.abs(value)}`
   return '0'
 }
+
+export interface ReportFigure {
+  label: string
+  value: number
+  /** El valor como se muestra: la variación neta lleva signo. */
+  display: string
+  detail: string
+  tone?: 'hires' | 'departures'
+}
+
+/** Las cuatro cifras de un mes generado, igual en la pantalla, el Excel y el PDF (HU-03 CA-02). */
+export function reportFigures(report: MonthlyReportDetail): ReportFigure[] {
+  const month = monthName(report.period)
+  const total = report.total ?? 0
+  const hires = report.hires ?? 0
+  const departures = report.departures ?? 0
+  const net = report.netChange ?? 0
+  return [
+    { label: 'Total de colaboradores', value: total, display: String(total), detail: `al cierre de ${month}` },
+    {
+      label: 'Altas',
+      value: hires,
+      display: String(hires),
+      detail: report.firstReport
+        ? 'primer reporte: sin mes anterior para comparar'
+        : `no estaban en el reporte de ${monthName(previousPeriod(report.period))}`,
+      tone: 'hires',
+    },
+    { label: 'Bajas', value: departures, display: String(departures), detail: 'quedaron Sin proyecto en el mes', tone: 'departures' },
+    { label: 'Variación neta', value: net, display: signed(net), detail: 'altas − bajas' },
+  ]
+}
+
+/** «Cómo se cuenta», bajo las cifras. */
+export const COUNTING_NOTE =
+  'Alta: colaborador que está en este reporte y no estaba en el del mes anterior. Baja: colaborador que quedó ' +
+  'Sin proyecto durante el mes (lo quitaron del proyecto, se desactivó su proyecto o pasó a Estado Baja). ' +
+  'Cada reporte guarda su propia lista de colaboradores.'

@@ -7,12 +7,13 @@ import {
 } from '../../../services/monthlyReports'
 import { MonthlyMovementsTable } from './MonthlyMovementsTable'
 import { MonthlyReportChart } from './MonthlyReportChart'
+import { MonthlyReportDownload } from './MonthlyReportDownload'
 import {
+  COUNTING_NOTE,
   formatDateTime,
   monthName,
   periodLabel,
-  previousPeriod,
-  signed,
+  reportFigures,
 } from './monthlyReport.format'
 import { useApiResource } from './useApiResource'
 import './monthlyReport.css'
@@ -59,26 +60,12 @@ function PendingState({ report }: Readonly<{ report: MonthlyReportSummary }>) {
 }
 
 function Figures({ report }: Readonly<{ report: MonthlyReportDetail }>) {
-  const month = monthName(report.period)
-  const cards = [
-    { label: 'Total de colaboradores', value: String(report.total ?? 0), detail: `al cierre de ${month}` },
-    {
-      label: 'Altas',
-      value: String(report.hires ?? 0),
-      detail: report.firstReport
-        ? 'primer reporte: sin mes anterior para comparar'
-        : `no estaban en el reporte de ${monthName(previousPeriod(report.period))}`,
-      tone: 'hires',
-    },
-    { label: 'Bajas', value: String(report.departures ?? 0), detail: 'quedaron Sin proyecto en el mes', tone: 'departures' },
-    { label: 'Variación neta', value: signed(report.netChange ?? 0), detail: 'altas − bajas' },
-  ]
   return (
     <dl className="monthly-report__figures">
-      {cards.map((card) => (
+      {reportFigures(report).map((card) => (
         <div key={card.label} className="monthly-report__figure">
           <dt>{card.label}</dt>
-          <dd className={`monthly-report__value${card.tone ? ` monthly-report__value--${card.tone}` : ''}`}>{card.value}</dd>
+          <dd className={`monthly-report__value${card.tone ? ` monthly-report__value--${card.tone}` : ''}`}>{card.display}</dd>
           <dd className="monthly-report__detail">{card.detail}</dd>
         </div>
       ))}
@@ -150,6 +137,7 @@ export function MonthlyReport() {
               </select>
             </label>
             {report && <StatusChip report={report} />}
+            {report && generated && <MonthlyReportDownload report={report} />}
           </header>
 
           {detail.state.status === 'loading' && <p className="monthly-report__message">Cargando el reporte de {monthName(period)}…</p>}
@@ -164,9 +152,7 @@ export function MonthlyReport() {
             <>
               <Figures report={report} />
               <p className="monthly-report__note">
-                <strong>Cómo se cuenta.</strong> Alta: colaborador que está en este reporte y no estaba en el del mes
-                anterior. Baja: colaborador que quedó Sin proyecto durante el mes (lo quitaron del proyecto, se
-                desactivó su proyecto o pasó a Estado Baja). Cada reporte guarda su propia lista de colaboradores.
+                <strong>Cómo se cuenta.</strong> {COUNTING_NOTE}
               </p>
               <MonthlyReportChart series={report.series} selectedPeriod={report.period} />
               <MonthlyMovementsTable
