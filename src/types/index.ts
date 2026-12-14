@@ -79,6 +79,12 @@ export interface RecursoApi {
   projectActive: boolean | null;
   /** El listado no lo envía; solo llega en el detalle del recurso. */
   version?: number;
+  /** Correo corporativo; no llega si no tiene. */
+  email?: string | null;
+  /** Nombre del perfil (`position.name` del detalle). */
+  positionName?: string | null;
+  /** Nombre de la modalidad laboral (`workMode.name` del detalle); no llega si no tiene. */
+  workModeName?: string | null;
 }
 
 export interface ResourceSearchResponse {
