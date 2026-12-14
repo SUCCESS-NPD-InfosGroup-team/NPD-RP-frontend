@@ -546,6 +546,29 @@ describe('ResourcesPage · BUG-03 edit', () => {
     expect(screen.getByText('SEP 26')).toBeInTheDocument();
   });
 
+  it('fills Correo, Perfil / Cargo and Modalidad from the roster and shows «—» in % Asig.', async () => {
+    mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+      buildResource({ email: 'ana.torres@infosgroup.com', positionName: 'Analista QA', workModeName: 'Remoto' }),
+      buildResource({ id: 2, employeeNumber: '1052', name: 'Luis Barría', email: null, positionName: null, workModeName: null }),
+    ]));
+    renderPage();
+    await screen.findByText('#1045');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabla' }));
+
+    const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
+    const cellOf = (name: string, column: string) =>
+      within(screen.getByText(name).closest('tr') as HTMLElement).getAllByRole('cell')[headers.indexOf(column)];
+
+    expect(cellOf('Ana Torres', 'Correo')).toHaveTextContent('ana.torres@infosgroup.com');
+    expect(cellOf('Ana Torres', 'Perfil / Cargo')).toHaveTextContent('Analista QA');
+    expect(cellOf('Ana Torres', 'Modalidad')).toHaveTextContent('Remoto');
+    expect(cellOf('Ana Torres', '% Asig.')).toHaveTextContent('—');
+    expect(cellOf('Luis Barría', 'Correo')).toHaveTextContent('—');
+    expect(cellOf('Luis Barría', 'Perfil / Cargo')).toHaveTextContent('—');
+    expect(cellOf('Luis Barría', 'Modalidad')).toHaveTextContent('—');
+  });
+
   describe('ResourcesPage · BUG-36 bulk selection bar & role visibility', () => {
   it('shows the Figma action icons, exports selected rows, and clears selection with the close button', async () => {
     renderPage();
