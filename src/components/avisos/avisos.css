@@ -1,0 +1,44 @@
+/* Página «Avisos por correo» (SCRUM-59), Figma «09 · Avisos y correos» */
+.avisos-page { padding: var(--space-5) 20px; }
+.avisos-page__header { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-4); margin-bottom: var(--space-4); }
+.avisos-page__header h1 { font-family: var(--font-display); font-size: 30px; margin: 0; }
+.avisos-page__header p { margin: var(--space-1) 0 0; color: var(--text-secondary); }
+
+.avisos-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; align-items: start; }
+.avisos-list { display: flex; flex-direction: column; gap: 2px; padding: 7px; background: var(--surface-card); border: 1px solid var(--border-default); border-radius: var(--radius); }
+.avisos-list__item { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); text-align: left; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font: inherit; color: var(--text-primary); }
+.avisos-list__item:hover { background: var(--surface-group); }
+.avisos-list__item.is-selected { background: var(--brand-orange-tint); }
+.avisos-list__head { display: flex; justify-content: space-between; gap: var(--space-2); }
+.avisos-list__summary { font-size: 12.5px; color: var(--text-secondary); }
+.avisos-badge { padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--state-ok-tint); color: var(--state-ok); font-size: var(--fs-tag); font-weight: 600; }
+
+.avisos-panel { background: var(--surface-card); border: 1px solid var(--border-default); border-radius: var(--radius); }
+.avisos-section { padding: 18px 20px; border-bottom: 1px solid var(--border-default); }
+.avisos-section__title { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-family: var(--font-display); font-size: 19px; }
+.avisos-section__hint { margin: var(--space-1) 0 0; color: var(--text-secondary); font-size: 13px; }
+.avisos-subtitle { margin: var(--space-4) 0 var(--space-2); font-size: 13px; font-weight: 600; }
+.avisos-fixed { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: var(--radius); background: var(--surface-chip-neutral); font-family: var(--font-body); font-size: 11.5px; font-weight: 500; }
+.avisos-chip { display: inline-block; padding: 3px 9px; border-radius: var(--radius); background: var(--surface-chip-neutral); font-size: 12.5px; font-weight: 600; }
+
+.avisos-timeline { margin: 28px 8px var(--space-3); }
+.avisos-timeline__track { position: relative; height: 18px; background: var(--brand-orange-tint); border: 1px solid #f6c9b3; border-radius: 3px; }
+.avisos-timeline__marker { position: absolute; top: -8px; bottom: -8px; width: 2px; background: var(--brand-brown); }
+.avisos-timeline__label { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 2px 7px; border-radius: 3px; background: var(--brand-brown); color: var(--text-on-brand); font-size: 11px; font-weight: 600; }
+.avisos-timeline__end { position: absolute; right: -2px; top: -10px; bottom: -10px; width: 3px; background: var(--brand-brown); }
+.avisos-timeline__ticks { display: flex; justify-content: space-between; margin-top: 12px; font-size: 11px; color: var(--text-secondary); }
+
+.avisos-recipients { display: grid; grid-template-columns: 80px 1fr; gap: var(--space-2) var(--space-3); margin: var(--space-4) 0 var(--space-2); }
+.avisos-recipients dt { color: var(--text-secondary); }
+.avisos-recipients dd { margin: 0; }
+
+.avisos-table { width: 100%; margin-top: var(--space-3); border-collapse: collapse; font-size: 13.5px; }
+.avisos-table th { padding: var(--space-1) 10px; text-align: left; font-size: 11px; text-transform: uppercase; color: var(--text-secondary); border-bottom: 1px solid var(--border-default); }
+.avisos-table td { padding: var(--space-2) 10px; border-bottom: 1px solid var(--border-default); vertical-align: middle; }
+.avisos-table small { display: block; color: var(--text-secondary); }
+.avisos-link { background: none; border: 0; color: var(--brand-navy); font: inherit; font-weight: 600; cursor: pointer; }
+.avisos-empty { margin-top: var(--space-3); padding: var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius); text-align: center; color: var(--text-secondary); }
+.avisos-loading, .avisos-error { padding: var(--space-4); }
+.avisos-error { color: var(--state-danger); }
+.avisos-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.avisos-timeline__end-label { position: absolute; bottom: calc(100% + 2px); right: 0; font-size: 11px; font-weight: 700; }
