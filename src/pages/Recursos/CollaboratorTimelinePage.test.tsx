@@ -260,7 +260,7 @@ describe('CollaboratorTimelinePage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: 'Historial · Ana Torres' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Registrar entrada' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Feedback' })).toBeEnabled()
     expect(screen.getByRole('link', { name: 'Ana Torres #1045' })).toHaveAttribute('href', '/recursos')
     expect(screen.getByText('#1045 · QA Funcional · Nivel 3 · Caja de Ahorros · líder Ricardo Him')).toBeInTheDocument()
     expect(screen.getByLabelText('Desde')).toHaveValue('04/11/2024')
@@ -310,7 +310,7 @@ describe('CollaboratorTimelinePage', () => {
     })
     renderPage()
 
-    const button = await screen.findByRole('button', { name: 'Registrar entrada' })
+    const button = await screen.findByRole('button', { name: 'Feedback' })
     expect(button).toBeDisabled()
     expect(button).toHaveAttribute('title', 'No se pueden registrar entradas: el colaborador está de Baja.')
     expect(button).toHaveAccessibleDescription('No se pueden registrar entradas: el colaborador está de Baja.')
@@ -325,7 +325,7 @@ describe('CollaboratorTimelinePage', () => {
       renderPage()
 
       await screen.findByRole('heading', { name: 'Historial · Ana Torres' })
-      expect(screen.queryByRole('button', { name: 'Registrar entrada' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Feedback' })).not.toBeInTheDocument()
     },
   )
 

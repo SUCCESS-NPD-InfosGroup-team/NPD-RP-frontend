@@ -134,7 +134,7 @@ export function CollaboratorTimelinePage() {
             aria-describedby={isTerminated ? 'register-entry-terminated' : undefined}
             onClick={() => setRegisterOpen(true)}
           >
-            Registrar entrada
+            Feedback
           </Button>
         )}
         {hasRole('operations-administrator') && isTerminated && (
