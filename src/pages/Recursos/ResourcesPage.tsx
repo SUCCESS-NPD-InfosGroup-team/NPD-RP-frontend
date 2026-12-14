@@ -68,6 +68,17 @@ const TIMELINE_MIN_W = 700;
 
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const fmtDia = (d: string) => {const x = new Date(d); return `${x.getUTCDate()} ${MES[x.getUTCMonth()]}`; };
+
+/** Días de calendario desde hoy hasta una fecha `yyyy-MM-dd`; null si ya pasó o no es válida (SCRUM-310) */
+const daysUntil = (date: string): number | null => {
+  const [y, m, d] = date.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return null;
+  const today = new Date();
+  const days = Math.round((new Date(y, m - 1, d).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400000);
+  return days >= 0 ? days : null;
+};
+
+const remainingDaysText = (days: number) => (days === 0 ? 'Termina hoy' : `Quedan ${days} ${days === 1 ? 'día' : 'días'}`);
 const fmtDesde = (d: string) => {const x = new Date(d); return `desde ${MES[x.getUTCMonth()]} ${x.getUTCFullYear()}`; };
 const ENDING_SOON_DAYS = 30;
 
@@ -673,7 +684,9 @@ const getBar = (inicio: string, fin: string, indefinite?: boolean) => {
     if (!probationDate) return null;
     const ts = new Date(probationDate).getTime();
     if(Number.isNaN(ts) || ts <RANGE_START || ts > RANGE_END) return null;
-    return {pct: pctInRange(ts), label: `Fin del periodo de prueba (día 90): ${fmtDia(probationDate)}`};
+    const label = `Fin del periodo de prueba (día 90): ${fmtDia(probationDate)}`;
+    const daysLeft = daysUntil(probationDate);
+    return { pct: pctInRange(ts), label: daysLeft === null ? label : `${label} · ${remainingDaysText(daysLeft)}` };
   };
 
   const pagerProps = {

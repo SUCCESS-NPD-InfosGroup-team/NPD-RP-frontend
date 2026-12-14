@@ -363,14 +363,40 @@ describe('ResourcesPage · BUG-01 real search API', () => {
   });
 
   it('explains the blue diamond of the roster on hover: the end of the probation period', async () => {
-    mockedSearch.mockResolvedValue(buildResourceSearchResponse([
-      buildResource({ id: 1, name: 'En prueba', hireDate: '2026-09-01', probationEndDate: '2026-11-30' }),
-    ]));
-    renderPage();
-    await screen.findByText('En prueba');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date('2026-12-14T12:00:00'));
+      mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+        buildResource({ id: 1, name: 'En prueba', hireDate: '2026-09-01', probationEndDate: '2026-11-30' }),
+      ]));
+      renderPage();
+      await screen.findByText('En prueba');
 
-    const diamond = screen.getByTitle('Fin del periodo de prueba (día 90): 30 nov');
-    expect(diamond).toHaveStyle({ pointerEvents: 'auto' });
+      const diamond = screen.getByTitle('Fin del periodo de prueba (día 90): 30 nov');
+      expect(diamond).toHaveStyle({ pointerEvents: 'auto' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows on the blue diamond how many days of probation are left while it has not ended (SCRUM-310)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date('2026-12-14T12:00:00'));
+      mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+        buildResource({ id: 1, name: 'Faltan veinte', hireDate: '2026-10-05', probationEndDate: '2027-01-03' }),
+        buildResource({ id: 2, name: 'Falta uno', hireDate: '2026-09-17', probationEndDate: '2026-12-15' }),
+        buildResource({ id: 3, name: 'Termina hoy', hireDate: '2026-09-16', probationEndDate: '2026-12-14' }),
+      ]));
+      renderPage();
+      await screen.findByText('Faltan veinte');
+
+      expect(screen.getByTitle('Fin del periodo de prueba (día 90): 3 ene · Quedan 20 días')).toBeInTheDocument();
+      expect(screen.getByTitle('Fin del periodo de prueba (día 90): 15 dic · Quedan 1 día')).toBeInTheDocument();
+      expect(screen.getByTitle('Fin del periodo de prueba (día 90): 14 dic · Termina hoy')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ignores a slow response of an older search that arrives after the current one', async () => {
