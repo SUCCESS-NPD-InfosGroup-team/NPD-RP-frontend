@@ -1,0 +1,43 @@
+/* «Vencimientos próximos» panel of the Tablero (HE-07-HU-03, SCRUM-261) */
+.upcoming-ends {
+  display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  background: var(--surface-card); border: var(--border-width) solid var(--border-default); border-radius: var(--radius);
+}
+
+.upcoming-ends__header {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  padding: 10px 16px; border-bottom: var(--border-width) solid var(--border-default);
+}
+.upcoming-ends__title {
+  display: flex; align-items: center; gap: 8px; margin: 0;
+  color: var(--text-primary); font: 700 18px / 22px var(--font-display);
+}
+.upcoming-ends__total {
+  min-width: 24px; padding: 1px 8px; border-radius: 999px;
+  background: var(--state-danger); color: var(--text-on-brand); font-size: 13px; line-height: 20px; text-align: center;
+}
+.upcoming-ends__subtitle { margin: 2px 0 0; color: var(--text-secondary); font-size: 12.5px; }
+.upcoming-ends__all {
+  display: inline-flex; align-items: center; gap: 6px; color: var(--brand-navy);
+  font-size: 13px; font-weight: 600; text-decoration: underline;
+}
+.upcoming-ends__all svg { width: 15px; height: 15px; }
+.upcoming-ends__all:focus-visible { outline: var(--border-focus-width) solid var(--brand-navy); outline-offset: 2px; }
+
+/* CA-06: a long list scrolls inside the panel instead of stretching the Tablero */
+.upcoming-ends__list { max-height: 360px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.upcoming-ends__item {
+  display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 10px 16px; border-top: var(--border-width) solid var(--border-default);
+}
+.upcoming-ends__item:first-child { border-top: 0; }
+
+.upcoming-ends__days { color: var(--text-primary); font: 700 15px / 1 var(--font-display); }
+.upcoming-ends__days--urgent { color: var(--state-danger); }
+
+.upcoming-ends__body { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.upcoming-ends__who { max-width: 100%; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.upcoming-ends__where { color: var(--text-secondary); font-size: 12.5px; }
+.upcoming-ends__date { color: var(--text-secondary); font-size: 12.5px; white-space: nowrap; }
+
+.upcoming-ends__empty { margin: 0; padding: 24px 16px; color: var(--text-secondary); font-size: 13px; text-align: center; }

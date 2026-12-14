@@ -1,5 +1,38 @@
 // TEMPORAL SCRUM-257: eliminar al conectar la API real
+import { addDaysIso, todayIso } from '../../utils/dates'
+import type { ArrivalEvent } from '../arrivals.types'
 import type { DashboardSummary } from '../dashboard.types'
+
+const noNotice: ArrivalEvent['notice'] = { status: 'NONE', audience: null, stage: null, date: null }
+
+// Same people and projects as the Arribos mock, so «Ver todos en Arribos» lands on matching rows
+function upcomingEnd(
+  daysRemaining: number,
+  type: 'CONTRACT_END' | 'ASSIGNMENT_END' | 'PROBATION_END',
+  who: { id: string; name: string } | { count: number },
+  client: string,
+  project: string,
+): ArrivalEvent {
+  const person = 'id' in who
+  return {
+    id: `${type}-${person ? who.id : project}`,
+    type,
+    date: addDaysIso(todayIso(), daysRemaining),
+    daysRemaining,
+    resource: person ? { id: who.id, employeeNumber: who.id, name: who.name, clientRole: 'QA Funcional' } : null,
+    resourceCount: person ? 1 : who.count,
+    client,
+    project,
+    leader: null,
+    notice: noNotice,
+  }
+}
+
+const upcomingEnds: ArrivalEvent[] = [
+  upcomingEnd(11, 'PROBATION_END', { id: '1078', name: 'Iván Castrellón' }, 'Aurora Labs', 'Atlas Norte'),
+  upcomingEnd(24, 'CONTRACT_END', { count: 2 }, 'Bruma Foods', 'Bruma Digital'),
+  upcomingEnd(24, 'ASSIGNMENT_END', { id: '1045', name: 'Ana Torres' }, 'Bruma Foods', 'Bruma Digital'),
+]
 
 export const dashboardMockSummary: DashboardSummary = {
   indicators: {
@@ -42,6 +75,12 @@ export const dashboardMockSummary: DashboardSummary = {
     { id: '21', name: 'Scrum Master', resources: 1 },
     { id: '25', name: 'UX Designer', resources: 1 },
   ],
+  genders: [
+    { code: 'F', label: 'Femenino', resources: 68 },
+    { code: 'M', label: 'Masculino', resources: 90 },
+    { code: 'NO_ESPECIFICADO', label: 'No especificado', resources: 3 },
+  ],
+  upcomingEnds,
 }
 
 export const emptyDashboardMockSummary: DashboardSummary = {
@@ -67,6 +106,12 @@ export const emptyDashboardMockSummary: DashboardSummary = {
     { code: 'LIDER_NPD', label: 'Líder NPD', resources: 0 },
   ],
   roles: [],
+  genders: [
+    { code: 'F', label: 'Femenino', resources: 0 },
+    { code: 'M', label: 'Masculino', resources: 0 },
+    { code: 'NO_ESPECIFICADO', label: 'No especificado', resources: 0 },
+  ],
+  upcomingEnds: [],
 }
 
 export const dashboardMock = {

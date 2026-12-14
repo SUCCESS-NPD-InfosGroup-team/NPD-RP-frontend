@@ -9,7 +9,7 @@ test.describe('Recursos · roster con la API real', () => {
     await open('/recursos')
 
     await expect(page.getByText('130 colaboradores, 25 por página.')).toBeVisible()
-    await expect(page.getByText('1–25 de 130 colaboradores')).toBeVisible()
+    await expect(page.getByText('1–25 de 130 colaboradores').first()).toBeVisible()
     const params = lastSearch(api)
     expect(params.getAll('status')).toEqual(['ACTIVO', 'LICENCIA'])
     expect(params.get('page')).toBe('0')
@@ -21,7 +21,7 @@ test.describe('Recursos · roster con la API real', () => {
   test('E2E-RES-02 agrupa «No especificado» y «Sin proyecto» antes de los proyectos (CA-08)', async ({ page, open }) => {
     await open('/recursos')
 
-    await expect(page.getByText('1–25 de 130 colaboradores')).toBeVisible()
+    await expect(page.getByText('1–25 de 130 colaboradores').first()).toBeVisible()
     const headers = await page.getByText(/^\d+ colaboradores$/).evaluateAll((nodes) =>
       nodes.map((node) => (node.parentElement?.textContent ?? '').split(node.textContent ?? '')[0].trim().toUpperCase()))
     expect(headers.slice(0, 2)).toEqual(['NO ESPECIFICADO', 'SIN PROYECTO'])
@@ -29,8 +29,8 @@ test.describe('Recursos · roster con la API real', () => {
 
   test('E2E-RES-03 busca sin distinguir acentos y vuelve a la página 1 (CA-01)', async ({ page, open, api }) => {
     await open('/recursos')
-    await page.getByRole('button', { name: 'Página siguiente' }).click()
-    await expect(page.getByText('26–50 de 130 colaboradores')).toBeVisible()
+    await page.getByRole('button', { name: 'Página siguiente' }).first().click()
+    await expect(page.getByText('26–50 de 130 colaboradores').first()).toBeVisible()
 
     await page.getByLabel('Buscar').fill('zuniga')
 
@@ -63,16 +63,17 @@ test.describe('Recursos · roster con la API real', () => {
 
   test('E2E-RES-05 cambiar de cliente limpia el proyecto elegido', async ({ page, open, api }) => {
     await open('/recursos')
-    await page.getByLabel('Cliente').selectOption({ label: 'BANESCO' })
-    await page.getByLabel('Proyecto').selectOption({ label: 'DEYEL' })
+    const projectSelect = page.getByLabel('Proyecto', { exact: true })
+    await page.getByLabel('Cliente', { exact: true }).selectOption({ label: 'BANESCO' })
+    await projectSelect.selectOption({ label: 'DEYEL' })
     await expect.poll(() => lastSearch(api).get('projectId')).toBe('11')
 
-    await page.getByLabel('Cliente').selectOption({ label: 'COPA' })
+    await page.getByLabel('Cliente', { exact: true }).selectOption({ label: 'COPA' })
 
     await expect.poll(() => lastSearch(api).get('clientId')).toBe('2')
     expect(lastSearch(api).has('projectId')).toBe(false)
-    await expect(page.getByLabel('Proyecto').locator('option', { hasText: 'DEYEL' })).toHaveCount(0)
-    await expect(page.getByLabel('Proyecto').locator('option', { hasText: 'Check-in Web' })).toBeAttached()
+    await expect(projectSelect.locator('option', { hasText: 'DEYEL' })).toHaveCount(0)
+    await expect(projectSelect.locator('option', { hasText: 'Check-in Web' })).toBeAttached()
   })
 
   test('E2E-RES-06 «Incluir inactivos» muestra también las bajas', async ({ page, open, api }) => {
@@ -87,8 +88,8 @@ test.describe('Recursos · roster con la API real', () => {
 
   test('E2E-RES-07 pagina con los totales de la API, 25 por página', async ({ page, open, api }) => {
     await open('/recursos')
-    const previous = page.getByRole('button', { name: 'Página anterior' })
-    const next = page.getByRole('button', { name: 'Página siguiente' })
+    const previous = page.getByRole('button', { name: 'Página anterior' }).first()
+    const next = page.getByRole('button', { name: 'Página siguiente' }).first()
     await expect(previous).toBeDisabled()
 
     const steps = [['26–50', '1'], ['51–75', '2'], ['76–100', '3'], ['101–125', '4'], ['126–130', '5']] as const
@@ -96,11 +97,11 @@ test.describe('Recursos · roster con la API real', () => {
     await steps.reduce(async (previousStep, [range, pageNumber]) => {
       await previousStep
       await next.click()
-      await expect(page.getByText(`${range} de 130 colaboradores`)).toBeVisible()
+      await expect(page.getByText(`${range} de 130 colaboradores`).first()).toBeVisible()
       expect(lastSearch(api).get('page')).toBe(pageNumber)
     }, Promise.resolve())
     await expect(next).toBeDisabled()
-    await expect(page.getByText('Página 6 de 6')).toBeVisible()
+    await expect(page.getByText('Página 6 de 6').first()).toBeVisible()
   })
 
     test('E2E-RES-08 sin resultados muestra el estado vacío y las acciones de limpieza (BUG-28)', async ({ page, open }) => {
@@ -125,7 +126,7 @@ test.describe('Recursos · roster con la API real', () => {
 
     api.clearFailures()
     await alert.getByRole('button', { name: 'Reintentar' }).click()
-    await expect(page.getByText('1–25 de 130 colaboradores')).toBeVisible()
+    await expect(page.getByText('1–25 de 130 colaboradores').first()).toBeVisible()
     await expect(alert).toBeHidden()
   })
 
@@ -143,7 +144,7 @@ test.describe('Recursos · roster con la API real', () => {
 
   test('E2E-RES-12 una respuesta vieja que llega tarde no pisa la búsqueda nueva', async ({ page, open, api }) => {
     await open('/recursos')
-    await expect(page.getByText('1–25 de 130 colaboradores')).toBeVisible()
+    await expect(page.getByText('1–25 de 130 colaboradores').first()).toBeVisible()
     // La búsqueda sin texto (filtro anterior) tarda; la de «zuniga» responde enseguida
     api.delay(/^GET \/planner\/resources\?page=0&size=25&status=ACTIVO&status=LICENCIA$/, 1500)
     const lateOldResponse = page.waitForResponse((response) => response.url().endsWith('/planner/resources?page=0&size=25&status=ACTIVO&status=LICENCIA'))
@@ -162,7 +163,7 @@ test.describe('Recursos · roster con la API real', () => {
 
   test('E2E-RES-13 cambia entre vista Roster y Tabla manteniendo filtros y columna fija (BUG-32)', async ({ page, open }) => {
     await open('/recursos')
-    await expect(page.getByText('1–25 de 130 colaboradores')).toBeVisible()
+    await expect(page.getByText('1–25 de 130 colaboradores').first()).toBeVisible()
 
     await page.getByRole('button', { name: 'Tabla' }).click()
     await expect(page.getByText('22 columnas')).toBeVisible()
@@ -179,7 +180,7 @@ test.describe('Recursos · roster con la API real', () => {
 
   test('E2E-RES-14 muestra las 3 acciones en la barra de selección masiva para admin (BUG-36)', async ({ page, open }) => {
     await open('/recursos')
-    await expect(page.getByText('1–25 de 130 colaboradores')).toBeVisible()
+    await expect(page.getByText('1–25 de 130 colaboradores').first()).toBeVisible()
 
     const checkboxes = page.locator('tbody input[type="checkbox"], .rp-row input[type="checkbox"]')
     await checkboxes.nth(0).check()

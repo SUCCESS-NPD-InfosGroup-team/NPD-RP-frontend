@@ -626,44 +626,48 @@ useEffect(() => {
   const todayLabel = `HOY ${String(now.getDate()).padStart(2, '0')} ${MES[now.getMonth()].toUpperCase()}`;
   const pctInRange = (ts: number) => ((ts - RANGE_START) / RANGE_TOTAL) * 100;
 
-  const getBar = (inicio: string, fin: string, indefinite?: boolean) => {
-    const start = new Date(inicio).getTime();
-    const hasEnd = Boolean(fin) && !indefinite;
-    const end = hasEnd ? new Date(fin).getTime() : RANGE_END;
-    if (end <RANGE_START || start > RANGE_END) return null;
-
-    const startC = Math.max(start, RANGE_START);
-    const endC = Math.min(end, RANGE_END);
-    const left = pctInRange(startC);
-    const width = Math.max(1.5, pctInRange(endC) - left);
-
-    const daysLeft = hasEnd ? Math.ceil((end - now.getTime()) / 86400000) : null;
-    const expired = daysLeft !== null && daysLeft <0;
-    const ending = daysLeft !== null && daysLeft >= 0 && daysLeft <= ENDING_SOON_DAYS;
-    const alertState = expired || ending;
-
-    const marks: Array<{pct: number, label: string}> = [];
-    if (hasEnd){
-      for(const daysBefore of [30, 15]) {
-        const markTs = end - daysBefore * 86400000;
-        if(markTs > startC && markTs < endC) {
-          marks.push({pct: ((markTs - startC) / endC - startC) *100, label: `${daysBefore}d` })
-        }
-      }
+  function buildEndMarks(startC: number, end: number, endC: number) {
+  const span = endC - startC;
+  if (span <= 0) return [];
+  return [30, 15].reduce<Array<{ pct: number; label: string }>>((acc, daysBefore) => {
+    const markTs = end - daysBefore * 86400000;
+    if (markTs > startC && markTs < endC) {
+      acc.push({ pct: ((markTs - startC) / span) * 100, label: `${daysBefore}d` });
     }
-    return{
-      left,
-      width,
-      label: start <RANGE_START ? fmtDesde(inicio) : fmtDia(inicio),
-      endLabel: hasEnd && end <= RANGE_END ? fmtDia(fin) : null,
-      expired,
-      ending,
-      daysLeft,
-      marks,
-      bg: alertState ? '#FBE4E4' : '#FDE3D6',
-      border: alertState ? '#E9A3A3' : '#F4A582',
-    };
+    return acc;
+  }, []);
+}
+
+const getBar = (inicio: string, fin: string, indefinite?: boolean) => {
+  const start = new Date(inicio).getTime();
+  const hasEnd = Boolean(fin) && !indefinite;
+  const end = hasEnd ? new Date(fin).getTime() : RANGE_END;
+  if (end < RANGE_START || start > RANGE_END) return null;
+
+  const startC = Math.max(start, RANGE_START);
+  const endC = Math.min(end, RANGE_END);
+  const left = pctInRange(startC);
+  const width = Math.max(1.5, pctInRange(endC) - left);
+
+  const daysLeft = hasEnd ? Math.ceil((end - now.getTime()) / 86400000) : null;
+  const expired = daysLeft !== null && daysLeft < 0;
+  const ending = daysLeft !== null && daysLeft >= 0 && daysLeft <= ENDING_SOON_DAYS;
+  const alertState = expired || ending;
+  const marks = hasEnd ? buildEndMarks(startC, end, endC) : [];
+
+  return {
+    left,
+    width,
+    label: start < RANGE_START ? fmtDesde(inicio) : fmtDia(inicio),
+    endLabel: !alertState && hasEnd && end <= RANGE_END ? fmtDia(fin) : null,
+    expired,
+    ending,
+    daysLeft,
+    marks,
+    bg: alertState ? '#FBE4E4' : '#FDE3D6',
+    border: alertState ? '#E9A3A3' : '#F4A582',
   };
+};
 
   const getProbationPct = (probationDate?: string) => {
     if (!probationDate) return null;
@@ -681,6 +685,23 @@ useEffect(() => {
     onPrev: goPrev,
     onNext: goNext,
   }
+
+  const getEndBadge = (bar: NonNullable<ReturnType<typeof getBar>>) => {
+  if (bar.expired) {
+    const daysAgo = bar.daysLeft === null ? null : Math.abs(bar.daysLeft);
+    const title = daysAgo === null
+      ? 'La fecha final venció · pendiente de confirmación'
+      : `La fecha final venció hace ${daysAgo} ${daysAgo === 1 ? 'día' : 'días'} · pendiente de confirmación`;
+    return { text: 'Venció · confirmar', title };
+  }
+  if (bar.ending && bar.daysLeft !== null) {
+    const title = bar.daysLeft === 0
+      ? 'Quedan 0 días de asignación (vence hoy)'
+      : `Quedan ${bar.daysLeft} ${bar.daysLeft === 1 ? 'día' : 'días'} de asignación`;
+    return { text: `D-${bar.daysLeft}`, title };
+  }
+  return null;
+};
 
   return (
     <div className="rp-root" style={{ fontFamily: FONT_BODY, color: C.text }}>
@@ -913,6 +934,7 @@ useEffect(() => {
 
         {/* TABLA + TIMELINE */}
         {viewMode === 'roster' ? (
+        <>
         <div style={{ display: 'flex', minHeight: 400 }}>
 
           {/* IZQUIERDA (conserva checkboxes de selección múltiple de tus compañeros) */}
@@ -1029,6 +1051,7 @@ useEffect(() => {
 {recs.map(rec => {
   const ext = rec as ReturnType<typeof toRecurso>;
   const bar = rec.fechaInicio ? getBar(rec.fechaInicio, rec.fechaFin, ext.indefinite) : null;
+  const endBadge = bar ? getEndBadge(bar) : null;
   const probation = getProbationPct(ext.probationEndDate);
   return (
     <div key={rec.id} style={{ height: ROW_H, borderBottom: `1px solid ${C.borderSoft}`, position: 'relative' }}>
@@ -1083,13 +1106,26 @@ useEffect(() => {
               ))}
             </span>
 
-            {bar.expired ? (
-              <span style={{ position: 'absolute', top: 9, left: `calc(${bar.left + bar.width}% + 6px)`, backgroundColor: C.danger, color: '#fff', fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 3, whiteSpace: 'nowrap', zIndex: 7 }}>
-                Venció · confirmar
-              </span>
-            ) : bar.ending ? (
-              <span style={{ position: 'absolute', top: 9, left: `calc(${bar.left + bar.width}% + 6px)`, backgroundColor: C.danger, color: '#fff', fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 3, whiteSpace: 'nowrap', zIndex: 7 }}>
-                D-{bar.daysLeft}
+                        {endBadge ? (
+              <span
+                title={endBadge.title}
+                style={{
+                  position: 'absolute',
+                  top: 9,
+                  left: `calc(${bar.left + bar.width}% + 6px)`,
+                  backgroundColor: C.danger,
+                  color: '#fff',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  padding: '1px 6px',
+                  borderRadius: 3,
+                  whiteSpace: 'nowrap',
+                  zIndex: 7,
+                  pointerEvents: 'auto',
+                  cursor: 'help',
+                }}
+              >
+                {endBadge.text}
               </span>
             ) : bar.endLabel && (
               <span style={{ position: 'absolute', top: 12, left: `calc(${bar.left + bar.width}% + 8px)`, fontSize: 10, color: C.muted, whiteSpace: 'nowrap', zIndex: 6 }}>
@@ -1128,6 +1164,64 @@ useEffect(() => {
             </div>
           </div>
         </div>
+
+        {/* LEYENDA DEL TIMELINE */}
+        <div
+  aria-label="Leyenda del timeline"
+  style={{
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    gap: 24,
+    flexWrap: 'wrap',
+    padding: '10px 16px',
+    borderTop: `1px solid ${C.border}`,
+    backgroundColor: C.surface,
+    fontSize: 12,
+    color: C.muted,
+  }}
+>
+  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+    <span style={{ width: 22, height: 12, borderRadius: 2, backgroundColor: '#FDE3D6', border: '1px solid #F4A582', display: 'inline-block' }} />
+    <span>En el proyecto (inicio del proyecto o contratación → fecha final)</span>
+  </span>
+
+  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+    <span style={{ width: 22, height: 12, borderRadius: 2, backgroundColor: '#FBE4E4', border: '1px solid #E9A3A3', display: 'inline-block' }} />
+    <span>Termina en ≤ 30 días</span>
+  </span>
+
+  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+    <span style={{ width: 22, height: 12, borderRadius: 2, backgroundColor: C.surface, border: `1.5px solid ${C.danger}`, display: 'inline-block' }} />
+    <span>Fecha final vencida · pendiente de confirmación</span>
+  </span>
+
+  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+    <span style={{ width: 2, height: 14, backgroundColor: C.brandBrown, display: 'inline-block' }} />
+    <span>Avisos a 30 y 15 días</span>
+  </span>
+
+  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+    <span style={{ width: 9, height: 9, backgroundColor: C.link, transform: 'rotate(45deg)', display: 'inline-block' }} />
+    <span>Día 90 de probatoria</span>
+  </span>
+
+  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+    <span
+      style={{
+        width: 22,
+        height: 12,
+        borderRadius: 2,
+        backgroundImage:
+          'repeating-linear-gradient(45deg, rgba(11,58,122,0.18), rgba(11,58,122,0.18) 3px, transparent 3px, transparent 6px)',
+        border: '1px dashed #60A5FA',
+        display: 'inline-block',
+      }}
+    />
+    <span>Vacaciones</span>
+  </span>
+</div>
+        </>
         ) : (
 
           /* VISTA TABLA DE 22 COLUMNAS CON NOMBRE FIJO */
@@ -1219,7 +1313,8 @@ useEffect(() => {
                             >
                               {col.getValue(ext)}
                             </td>
-                          );
+
+                            );
                         })}
                       </tr>
                     );
@@ -1229,6 +1324,11 @@ useEffect(() => {
             )}
           </div>
         )}
+      </div>
+
+      {/* PAGINACIÓN INFERIOR (abajo a la izquierda) */}
+      <div style={{ marginTop: 10 }}>
+        <Pager {...pagerProps} />
       </div>
 
       {isAdmin && assignment.selectionError && (

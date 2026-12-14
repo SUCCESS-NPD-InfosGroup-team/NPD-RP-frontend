@@ -16,7 +16,8 @@ import {
  *   GET /api/v1/planner/upcoming-events?windowDays=30&clientId=&leaderId=&type=&page=0&size=25
  * Align it with the backend before connecting: this adapter is the only place that knows the shape.
  */
-interface ApiArrival {
+/** Row of «Arribos próximos»; the Tablero summary reuses it for `upcomingEnds` (SCRUM-260) */
+export interface ApiArrival {
   id: number | string
   type: ArrivalType
   date: string
@@ -53,7 +54,7 @@ function query(filters: ArrivalFilters, page: number): string {
   return params.toString()
 }
 
-function mapArrival(event: ApiArrival): ArrivalEvent {
+export function mapArrival(event: ApiArrival): ArrivalEvent {
   return {
     id: String(event.id),
     type: event.type,

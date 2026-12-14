@@ -23,7 +23,8 @@ import type {
 } from '../../services/history.types'
 import { formatDateInput, fromIsoDate, toIsoDate } from '../../utils/dates'
 import './CollaboratorTimelinePage.css'
-import { LogEntryDrawer } from '../../components/recursos/LogEntryDrawer'
+import { LogEntryDrawer, TERMINATED_NOTICE } from '../../components/recursos/LogEntryDrawer'
+import { incidentSeverityLabel, incidentTypeLabel } from '../../services/history.labels'
 
 const typeFilters: ReadonlyArray<{
   type: TimelineEntryType | undefined
@@ -93,6 +94,7 @@ export function CollaboratorTimelinePage() {
     setToDateInput(formatDateInput(value))
   }
 
+  const isTerminated = resource?.status?.code === 'BAJA'
   const resourceName = resource?.name ?? `Recurso #${resourceId ?? ''}`
   const resourceHeading = resource ? `Historial · ${resource.name}` : `Historial · ${resourceName}`
   const employeeNumber = resource?.employeeNumber ?? resourceId
@@ -124,14 +126,22 @@ export function CollaboratorTimelinePage() {
           <p>{resourceSubtitle}</p>
         </div>
         {hasRole('operations-administrator') && (
-  <Button
-    className="collaborator-timeline-page__register-button"
-    icon={<Plus aria-hidden="true" />}
-    onClick={() => setRegisterOpen(true)}
-  >
-    Registrar entrada
-  </Button>
-)}
+          <Button
+            className="collaborator-timeline-page__register-button"
+            icon={<Plus aria-hidden="true" />}
+            disabled={isTerminated}
+            title={isTerminated ? TERMINATED_NOTICE : undefined}
+            aria-describedby={isTerminated ? 'register-entry-terminated' : undefined}
+            onClick={() => setRegisterOpen(true)}
+          >
+            Registrar entrada
+          </Button>
+        )}
+        {hasRole('operations-administrator') && isTerminated && (
+          <span id="register-entry-terminated" className="collaborator-timeline-page__sr-only">
+            {TERMINATED_NOTICE}
+          </span>
+        )}
       </header>
 
       {canRetryResource && (
@@ -243,6 +253,7 @@ export function CollaboratorTimelinePage() {
           open={registerOpen}
           resourceId={resourceId}
           resourceName={resourceName}
+          isTerminated={isTerminated}
           summary={summary}
           onClose={() => setRegisterOpen(false)}
           onSaved={() => {
@@ -326,8 +337,8 @@ function TimelineCard({
         <div className="collaborator-timeline-page__logged">
           {entry.type === 'ROLE_CHANGE' ? <LockKeyhole aria-hidden="true" /> : <PencilLine aria-hidden="true" />}
           <span>{entry.type === 'ROLE_CHANGE'
-            ? `Automático al guardar el registro · cambio de ${entry.loggedBy === 'system' ? 'sistema' : entry.loggedBy}, ${formatShortDate(entry.loggedAt.slice(0, 10))} · no se puede editar`
-            : `Registrado por ${entry.loggedBy} · ${formatShortDate(entry.loggedAt.slice(0, 10))}`}</span>
+            ? `Automático al guardar el registro · cambio de ${entry.loggedBy === 'system' ? 'sistema' : entry.loggedBy}, ${formatShortDate(bogotaDate(entry.loggedAt))} · no se puede editar`
+            : `Registrado por ${entry.loggedBy} · ${formatShortDate(bogotaDate(entry.loggedAt))}`}</span>
         </div>
       </button>
     </article>
@@ -347,8 +358,8 @@ function EntryDetails({ entry }: Readonly<{ entry: TimelineEntry }>) {
   if (entry.type === 'INCIDENT' && entry.incident) {
     return (
       <div className="collaborator-timeline-page__entry-details">
-        {entry.incident.type && <span>Tipo <strong>{entry.incident.type}</strong></span>}
-        <span>Severidad <strong>{severityLabel(entry.incident.severity)}</strong></span>
+        {entry.incident.type && <span>Tipo <strong>{incidentTypeLabel(entry.incident.type)}</strong></span>}
+        <span>Severidad <strong>{incidentSeverityLabel(entry.incident.severity)}</strong></span>
       </div>
     )
   }
@@ -445,7 +456,7 @@ function SummaryPanel({
                 value={String(summary.incidents.total)}
                 detail={[
                   summary.incidents.lastDate ? `Último: ${formatShortDate(summary.incidents.lastDate)}` : undefined,
-                  summary.incidents.lastSeverity ? `severidad ${severityLabel(summary.incidents.lastSeverity).toLowerCase()}` : undefined,
+                  summary.incidents.lastSeverity ? `severidad ${incidentSeverityLabel(summary.incidents.lastSeverity).toLowerCase()}` : undefined,
                 ].filter(Boolean).join(' · ') || undefined}
               />
             )}
@@ -493,12 +504,6 @@ function evaluationKindLabel(kind: 'PROBATION' | 'ADDITIONAL'): string {
   return kind === 'PROBATION' ? 'periodo de prueba' : 'adicional'
 }
 
-function severityLabel(severity: 'LOW' | 'MEDIUM' | 'HIGH'): string {
-  if (severity === 'LOW') return 'Leve'
-  if (severity === 'HIGH') return 'Alta'
-  return 'Media'
-}
-
 function getInitials(name: string): string {
   return name
     .trim()
@@ -507,6 +512,18 @@ function getInitials(name: string): string {
     .slice(0, 2)
     .map((part) => part[0].toLocaleUpperCase('es'))
     .join('')
+}
+
+/** Día calendario (aaaa-mm-dd) de un instante en hora de Colombia: `loggedAt` viene en UTC. */
+function bogotaDate(instant: string): string {
+  const date = new Date(instant)
+  if (Number.isNaN(date.getTime())) return instant
+  return new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: 'America/Bogota',
+  }).format(date)
 }
 
 function formatShortDate(value: string): string {

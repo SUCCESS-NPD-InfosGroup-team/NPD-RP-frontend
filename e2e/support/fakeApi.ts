@@ -28,6 +28,7 @@ export interface FakeResource {
   genderId: number
   fieldsToFix: string[]
   version: number
+  npdLead?: boolean
 }
 
 export const CLIENTS: (Named & { active: boolean })[] = [
@@ -58,6 +59,48 @@ const CATALOGS: Record<string, unknown[]> = {
   equipment: [{ id: 1, name: 'Cliente' }, { id: 2, name: 'Laptop Infosgroup' }],
   'termination-reasons': [{ id: 1, name: 'Renuncia' }, { id: 2, name: 'Fin de contrato' }],
   statuses: Object.entries(STATUS_LABEL).map(([code, label]) => ({ code, label })),
+}
+
+/** Meses del reporte mensual como los envía GET /reports/monthly (SCRUM-265), del más reciente al más antiguo */
+const MONTHLY_REPORTS: { period: string; status: string; generatedAt: string | null; nextAttemptAt: string | null; firstReport: boolean; total: number | null; hires: number | null; departures: number | null }[] = [
+  { period: '2026-11', status: 'GENERATED', generatedAt: '2026-12-01T06:00:00-05:00', nextAttemptAt: null, firstReport: false, total: 51, hires: 3, departures: 2 },
+  { period: '2026-10', status: 'FAILED', generatedAt: null, nextAttemptAt: '2026-12-12T10:00:00-05:00', firstReport: false, total: null, hires: null, departures: null },
+  { period: '2026-09', status: 'GENERATED', generatedAt: '2026-10-01T06:00:00-05:00', nextAttemptAt: null, firstReport: false, total: 50, hires: 0, departures: 0 },
+  { period: '2026-08', status: 'GENERATED', generatedAt: '2026-09-01T06:00:00-05:00', nextAttemptAt: null, firstReport: true, total: 50, hires: 0, departures: 1 },
+]
+
+/** Serie de 12 meses del gráfico; `null` = mes sin reporte */
+const MONTHLY_SERIES = ([
+  ['2025-12', null, null], ['2026-01', null, null], ['2026-02', null, null], ['2026-03', null, null],
+  ['2026-04', null, null], ['2026-05', null, null], ['2026-06', null, null], ['2026-07', null, null],
+  ['2026-08', 0, 1], ['2026-09', 0, 0], ['2026-10', null, null], ['2026-11', 3, 2],
+] as const).map(([period, hires, departures]) => ({ period, hires, departures }))
+
+function monthlyMovement(date: string, type: 'HIRE' | 'DEPARTURE', code: string, label: string, id: number, name: string) {
+  return { date, type, reason: { code, label }, employee: { id, employeeNumber: String(id), name }, client: 'BANESCO', project: 'Programa de automatización (DEYEL)', npdLead: 'Lorena Batista' }
+}
+
+/** Altas y bajas de cada mes generado, por fecha */
+const MONTHLY_MOVEMENTS: Record<string, unknown[]> = {
+  '2026-11': [
+    monthlyMovement('2026-11-04', 'HIRE', 'NEW_IN_REPORT', 'Nuevo en el reporte', 1324, 'Laura Arango Morales'),
+    monthlyMovement('2026-11-10', 'HIRE', 'NEW_IN_REPORT', 'Nuevo en el reporte', 1325, 'Carlos Mendoza Ruiz'),
+    monthlyMovement('2026-11-18', 'DEPARTURE', 'REMOVED_FROM_PROJECT', 'Quitado del proyecto', 1138, 'Daniela Lozano Peña'),
+    monthlyMovement('2026-11-21', 'HIRE', 'NEW_IN_REPORT', 'Nuevo en el reporte', 1326, 'Sofía Castillo Vega'),
+    monthlyMovement('2026-11-25', 'DEPARTURE', 'TERMINATED', 'Estado Baja · Renuncia voluntaria', 1095, 'Jorge Herrera Díaz'),
+  ],
+  '2026-08': [
+    monthlyMovement('2026-08-22', 'DEPARTURE', 'PROJECT_DEACTIVATED', 'Proyecto desactivado', 1044, 'Andrés Salgado Mora'),
+  ],
+}
+
+function pageOf(items: unknown[], params: URLSearchParams, defaultSize: number) {
+  const number = Number(params.get('page') ?? 0)
+  const size = Number(params.get('size') ?? defaultSize)
+  return {
+    items: items.slice(number * size, (number + 1) * size),
+    page: { number, size, totalElements: items.length, totalPages: Math.max(1, Math.ceil(items.length / size)) },
+  }
 }
 
 const FIRST = ['Ana', 'Luis', 'María', 'Jorge', 'Sofía', 'Andrés', 'Valentina', 'Camilo', 'Daniela', 'Mateo']
@@ -128,6 +171,28 @@ interface Handler {
   reply: (match: RegExpExecArray, params: URLSearchParams, body: unknown) => Reply
 }
 
+const NO_NOTICE = { status: 'NONE', audience: null, stage: null, date: null }
+
+/** Ends of the next 30 days as GET /insights/dashboard/summary sends them, nearest first */
+export const UPCOMING_ENDS = [
+  {
+    id: 'PROBATION_END-41', type: 'PROBATION_END', date: addDays(3), daysRemaining: 3,
+    resource: { id: 41, employeeNumber: '1088', name: 'Iván Castrellón', clientRole: 'QA Funcional' }, resourceCount: 1,
+    client: { id: 7, name: 'TIGO' }, project: { id: 15, name: 'Tigo' }, leader: { id: 755, name: 'Lorena Batista' }, notice: NO_NOTICE,
+  },
+  {
+    id: 'CONTRACT_END-22', type: 'CONTRACT_END', date: addDays(24), daysRemaining: 24,
+    resource: null, resourceCount: 2,
+    client: { id: 2, name: 'BANESCO' }, project: { id: 22, name: 'Programa de automatización (DEYEL)' }, leader: null, notice: NO_NOTICE,
+  },
+]
+
+function addDays(days: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
 export interface ApiCall {
   method: string
   path: string
@@ -141,6 +206,8 @@ export class FakeApi {
   readonly unhandled: string[] = []
   private failures: { match: RegExp; status: number; body: unknown; times: number }[] = []
   private delays: { match: RegExp; ms: number }[] = []
+  /** `upcomingEnds` of the Tablero summary (SCRUM-260); a test can replace it before opening the page */
+  upcomingEnds: unknown[] = UPCOMING_ENDS
 
   constructor(resources = buildResources()) {
     this.resources = resources
@@ -249,6 +316,7 @@ export class FakeApi {
         : null,
       termination: resource.status === 'BAJA' ? { date: '2026-10-31', reason: { id: 1, name: 'Renuncia' } } : null,
       fieldsToFix: resource.fieldsToFix,
+      npdLead: resource.npdLead ?? false,
       version: resource.version,
       updatedAt: '2026-11-10T15:00:00Z',
       updatedBy: 'lbatista',
@@ -320,6 +388,115 @@ export class FakeApi {
     await route.fulfill({ status: reply.status, contentType: 'application/json', body: reply.body === undefined ? '' : JSON.stringify(reply.body) })
   }
 
+  private terminate(id: string, body: unknown): Reply {
+    const resource = this.findResource(id)
+    if (!resource) return { status: 404, body: { code: 'NOT_FOUND', detail: 'No existe el recurso.' } }
+    const input = body as { version: number; termination: { date: string; reasonId: number } }
+    if (input.version !== resource.version) {
+      return { status: 409, body: { code: 'CONCURRENT_MODIFICATION', detail: 'Otra persona guardó cambios.', updatedBy: 'lbatista' } }
+    }
+    resource.status = 'BAJA'
+    resource.projectId = null
+    resource.leaderId = null
+    resource.clientRoleId = null
+    resource.version += 1
+    return { status: 200, body: this.detail(resource) }
+  }
+
+  private createNpdLead(body: unknown): Reply {
+    const input = body as { employeeNumber: string; name: string; email: string | null; positionId: number; workModeId: number; genderId: number; hireDate: string; status: StatusCode }
+    const resource: FakeResource = {
+      id: 900 + this.resources.length,
+      employeeNumber: input.employeeNumber,
+      name: input.name,
+      email: input.email,
+      level: null,
+      status: input.status,
+      clientRoleId: null,
+      leaderId: null,
+      projectId: null,
+      hireDate: input.hireDate,
+      assignmentEnd: null,
+      indefinite: false,
+      positionId: input.positionId,
+      workModeId: input.workModeId,
+      genderId: input.genderId,
+      fieldsToFix: [],
+      version: 0,
+      npdLead: true,
+    }
+    this.resources.push(resource)
+    return { status: 201, body: this.detail(resource) }
+  }
+
+  /** Entradas del historial por recurso; cada recurso empieza con su rol inicial (cambio de rol automático) */
+  historyEntries: Record<number, Record<string, unknown>[]> = {}
+
+  private entriesOf(resourceId: number) {
+    this.historyEntries[resourceId] ??= [{
+      id: resourceId * 100,
+      type: 'ROLE_CHANGE',
+      date: '2025-02-03',
+      title: null,
+      description: null,
+      loggedBy: 'Sistema',
+      loggedAt: '2025-02-03T15:00:00Z',
+      evaluation: null,
+      incident: null,
+      roleChange: { initial: true, previousRole: null, newRole: 'QA Funcional', previousLevel: null, newLevel: 2, client: 'BANESCO', project: 'Programa de automatización (DEYEL)' },
+    }]
+    return this.historyEntries[resourceId]
+  }
+
+  private timeline(resourceId: number, params: URLSearchParams) {
+    const all = this.entriesOf(resourceId)
+    const type = params.get('type')
+    const from = params.get('from')
+    const to = params.get('to')
+    const items = all
+      .filter((entry) => !type || entry.type === type)
+      .filter((entry) => (!from || String(entry.date) >= from) && (!to || String(entry.date) <= to))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    const count = (kind: string) => all.filter((entry) => entry.type === kind).length
+    const paged = pageOf(items, params, 25)
+    return {
+      ...paged,
+      range: { from: '2025-02-03', to: new Date().toISOString().slice(0, 10) },
+      counts: { all: all.length, evaluation: count('EVALUATION'), recognition: count('RECOGNITION'), incident: count('INCIDENT'), roleChange: count('ROLE_CHANGE') },
+    }
+  }
+
+  private timelineSummary(resourceId: number) {
+    const all = this.entriesOf(resourceId)
+    const of = (kind: string) => all.filter((entry) => entry.type === kind)
+    const lastDate = (kind: string) => (of(kind).map((entry) => String(entry.date)).sort().at(-1) ?? null)
+    return {
+      probationEvaluation: { done: false, dueDate: '2025-05-04' },
+      lastEvaluation: null,
+      evaluations: { total: of('EVALUATION').length, probation: 0, additional: of('EVALUATION').length },
+      recognitions: { total: of('RECOGNITION').length, lastDate: lastDate('RECOGNITION') },
+      incidents: { total: of('INCIDENT').length, lastDate: lastDate('INCIDENT'), lastSeverity: null },
+      currentRole: { role: 'QA Funcional', level: 2, since: '2025-02-03', previousLevel: null, previousRole: null },
+    }
+  }
+
+  private logEntry(resourceId: number, kind: string, body: unknown): Reply {
+    const input = body as Record<string, unknown>
+    const today = new Date().toISOString().slice(0, 10)
+    const base = { id: resourceId * 100 + this.entriesOf(resourceId).length, date: today, loggedBy: 'Usuaria E2E', loggedAt: new Date().toISOString(), evaluation: null, incident: null, roleChange: null }
+    let entry: Record<string, unknown>
+    if (kind === 'evaluations') {
+      const talentReview = (CATALOGS['talent-reviews'] as Named[]).find((item) => item.id === input.talentReviewId)
+      entry = { ...base, type: 'EVALUATION', title: null, description: input.comment ?? null, evaluation: { kind: input.kind, talentReview, rating: input.rating, feedbackSource: input.feedbackSource ?? null } }
+    } else if (kind === 'incidents') {
+      entry = { ...base, type: 'INCIDENT', title: input.title, description: input.description, incident: { type: input.type, severity: input.severity } }
+    } else {
+      entry = { ...base, type: 'RECOGNITION', title: input.title, description: input.description }
+    }
+    this.entriesOf(resourceId).push(entry)
+    return { status: 201, body: entry }
+  }
+
   private findResource(id: string): FakeResource | undefined {
     return this.resources.find((item) => item.id === Number(id))
   }
@@ -385,6 +562,59 @@ export class FakeApi {
     }
   }
 
+  /** Tablero summary (SCRUM-256 and SCRUM-260): the «Vencen en 30 días» card is the number of ends */
+  /**
+   * Tablero summary (SCRUM-256, 258, 260) computed from the same resources the roster serves, so a test
+   * can check that the Tablero and Recursos agree (SCRUM-273: "chart counts match Recursos").
+   */
+  private dashboardSummary() {
+    const active = this.resources.filter((item) => item.status !== 'BAJA')
+    const withProject = active.filter((item) => item.projectId !== null)
+    const projectOf = (id: number | null) => PROJECTS.find((project) => project.id === id)
+    const clientIds = new Set(withProject.map((item) => projectOf(item.projectId)?.clientId))
+    const withoutRole = active.filter((item) => item.clientRoleId === null).length
+    return {
+      indicators: {
+        activeResources: active.length,
+        clients: clientIds.size,
+        activeProjects: new Set(withProject.map((item) => item.projectId)).size,
+        internalClients: [],
+        dueIn30Days: this.upcomingEnds.length,
+        withoutClientRole: withoutRole,
+        withoutClientRolePercent: active.length ? Math.round((withoutRole * 100) / active.length) : 0,
+      },
+      clients: CLIENTS.filter((client) => clientIds.has(client.id)).map((client) => ({
+        id: client.id,
+        name: client.name,
+        internal: false,
+        resources: withProject.filter((item) => projectOf(item.projectId)?.clientId === client.id).length,
+      })),
+      statuses: (Object.keys(STATUS_LABEL) as StatusCode[]).map((code) => ({
+        code,
+        label: STATUS_LABEL[code],
+        resources: this.resources.filter((item) => item.status === code).length,
+      })),
+      situations: [
+        { code: 'ASIGNADO', label: 'Asignado', resources: withProject.length },
+        { code: 'SIN_PROYECTO', label: 'Sin proyecto', resources: active.length - withProject.length },
+      ],
+      roles: CLIENT_ROLES.map((role) => ({
+        id: role.id,
+        name: role.name,
+        resources: active.filter((item) => item.clientRoleId === role.id).length,
+      })),
+      genders: [
+        ...(CATALOGS.genders as Named[]).map((gender) => ({
+          code: gender.name.charAt(0),
+          label: gender.name,
+          resources: active.filter((item) => item.genderId === gender.id).length,
+        })),
+        { code: 'NO_ESPECIFICADO', label: 'No especificado', resources: 0 },
+      ],
+      upcomingEnds: this.upcomingEnds,
+    }
+  }
+
   private clientProjects(clientId: string): Reply {
     const items = PROJECTS.filter((project) => project.clientId === Number(clientId) && project.active).map((project) => ({
       id: project.id,
@@ -407,6 +637,14 @@ export class FakeApi {
         return resource ? { status: 200, body: this.detail(resource) } : { status: 404, body: { code: 'NOT_FOUND', detail: 'No existe el recurso.' } }
       },
     },
+    // SCRUM-220 · «Quitar del proyecto»: Estado Baja con motivo y fecha
+    { method: 'POST', path: /^\/planner\/resources\/(\d+)\/termination$/, reply: ([, id], _, body) => this.terminate(id, body) },
+    // SCRUM-242 · registro de Líder NPD (solo el empleado, sin proyecto)
+    { method: 'POST', path: /^\/planner\/resources\/npd-leads$/, reply: (_, __, body) => this.createNpdLead(body) },
+    // SCRUM-102, 60-63 · historial del colaborador
+    { method: 'GET', path: /^\/history\/resources\/(\d+)\/timeline$/, reply: ([, id], params) => ({ status: 200, body: this.timeline(Number(id), params) }) },
+    { method: 'GET', path: /^\/history\/resources\/(\d+)\/timeline\/summary$/, reply: ([, id]) => ({ status: 200, body: this.timelineSummary(Number(id)) }) },
+    { method: 'POST', path: /^\/history\/resources\/(\d+)\/(evaluations|incidents|recognitions)$/, reply: ([, id, kind], _, body) => this.logEntry(Number(id), kind, body) },
     { method: 'PUT', path: /^\/planner\/resources\/(\d+)$/, reply: ([, id], _, body) => this.update(id, body) },
     { method: 'POST', path: /^\/planner\/resources$/, reply: (_, __, body) => this.create(body) },
     {
@@ -434,80 +672,39 @@ export class FakeApi {
     },
     { method: 'GET', path: /^\/planner\/projects\/kpis$/, reply: () => ({ status: 200, body: { activeResources: 130, activeProjects: 3, activeClients: 2, endingSoon: 0 } }) },
     { method: 'GET', path: /^\/history\/resources\/\d+\/last-change$/, reply: () => ({ status: 204, body: undefined }) },
+    { method: 'GET', path: /^\/insights\/dashboard\/summary$/, reply: () => ({ status: 200, body: this.dashboardSummary() }) },
     { method: 'GET', path: /^\/planner\/operations-status$/, reply: () => ({ status: 200, body: {} }) },
+    // SCRUM-265/266 · Reporte mensual: GET /reports/monthly, /{period} y /{period}/movements
+    { method: 'GET', path: /^\/reports\/monthly$/, reply: (_, params) => ({ status: 200, body: pageOf(MONTHLY_REPORTS, params, 12) }) },
     {
       method: 'GET',
-      path: /^\/planner\/api\/v1\/reports\/monthly$/,
-      reply: (_, params) => {
-        const page = Number(params.get('page') ?? 0)
-        const size = Number(params.get('size') ?? 12)
-        const items = [
-          { period: '2026-11', status: 'GENERATED', generatedAt: '2026-12-01T05:00:12Z', total: 51, hires: 3, departures: 2, firstReport: false },
-          { period: '2026-10', status: 'FAILED', generatedAt: '2026-11-01T05:00:19Z', total: null, hires: null, departures: null, firstReport: false, error: 'No se pudo completar la generación automática del reporte de octubre.' },
-          { period: '2026-09', status: 'GENERATED', generatedAt: '2026-10-01T05:00:08Z', total: 49, hires: 0, departures: 0, firstReport: false },
-          { period: '2026-08', status: 'GENERATED', generatedAt: '2026-09-01T05:00:05Z', total: 49, hires: 0, departures: 1, firstReport: true },
-        ]
-        return {
-          status: 200,
-          body: {
-            items: items.slice(page * size, page * size + size),
-            page: { number: page, size, totalElements: items.length, totalPages: Math.max(1, Math.ceil(items.length / size)) },
-          },
-        }
+      path: /^\/reports\/monthly\/(\d{4}-\d{2})$/,
+      reply: ([, period]) => {
+        const report = MONTHLY_REPORTS.find((item) => item.period === period)
+        if (!report) return { status: 404, body: { code: 'NOT_FOUND', detail: `No existe el reporte de ${period}.` } }
+        const netChange = report.hires === null || report.departures === null ? null : report.hires - report.departures
+        return { status: 200, body: { ...report, netChange, series: MONTHLY_SERIES } }
       },
     },
     {
       method: 'GET',
-      path: /^\/planner\/api\/v1\/reports\/monthly\/(\d{4}-\d{2})$/,
-      reply: ([, period]) => {
-        const details: Record<string, unknown> = {
-          '2026-11': {
-            period: '2026-11',
-            status: 'GENERATED',
-            generatedAt: '2026-12-01T05:00:12Z',
-            firstReport: false,
-            total: 51,
-            hireCount: 3,
-            departureCount: 2,
-            hires: [
-              { id: 890, employeeNumber: '1324', name: 'Laura Arango Morales', client: { id: 3, name: 'Banco Andino' }, project: { id: 3, name: 'Banca Móvil' } },
-              { id: 891, employeeNumber: '1325', name: 'Carlos Mendoza Ruiz', client: { id: 4, name: 'Seguros del Istmo' }, project: { id: 7, name: 'Portal Clientes' } },
-              { id: 892, employeeNumber: '1326', name: 'Sofía Castillo Vega', client: null, project: null },
-            ],
-            departures: [
-              { id: 912, employeeNumber: '1138', name: 'Daniela Lozano Peña', date: '2026-11-18', reason: { code: 'REMOVED_FROM_PROJECT', label: 'Quitado del proyecto' }, previousClient: { id: 6, name: 'Telco Sur' }, previousProject: { id: 11, name: 'Facturación' } },
-              { id: 913, employeeNumber: '1095', name: 'Jorge Herrera Díaz', date: '2026-11-25', reason: { code: 'TERMINATED', label: 'Baja' }, previousClient: { id: 3, name: 'Banco Andino' }, previousProject: { id: 5, name: 'Core Pagos' } },
-            ],
-          },
-          '2026-09': {
-            period: '2026-09',
-            status: 'GENERATED',
-            generatedAt: '2026-10-01T05:00:08Z',
-            firstReport: false,
-            total: 49,
-            hireCount: 0,
-            departureCount: 0,
-            hires: [],
-            departures: [],
-          },
-          '2026-08': {
-            period: '2026-08',
-            status: 'GENERATED',
-            generatedAt: '2026-09-01T05:00:05Z',
-            firstReport: true,
-            total: 49,
-            hireCount: 0,
-            departureCount: 1,
-            hires: [],
-            departures: [
-              { id: 801, employeeNumber: '1044', name: 'Andrés Salgado Mora', date: '2026-08-22', reason: { code: 'PROJECT_DEACTIVATED', label: 'Proyecto desactivado' }, previousClient: { id: 2, name: 'Retail Norte' }, previousProject: { id: 9, name: 'Inventario Web' } },
-            ],
-          },
+      path: /^\/reports\/monthly\/(\d{4}-\d{2})\/movements$/,
+      reply: ([, period], params) => ({ status: 200, body: pageOf(MONTHLY_MOVEMENTS[period] ?? [], params, 25) }),
+    },
+    // SCRUM-105 · Descarga del reporte mensual: POST /reports/monthly/{period}/downloads registra la auditoría
+    {
+      method: 'POST',
+      path: /^\/reports\/monthly\/(\d{4}-\d{2})\/downloads$/,
+      reply: ([, period], _, body) => {
+        const report = MONTHLY_REPORTS.find((item) => item.period === period)
+        if (!report || report.status !== 'GENERATED') {
+          return { status: 404, body: { code: 'NOT_FOUND', detail: `El reporte de ${period} no está generado.` } }
         }
-        const detail = details[period]
-        return detail
-          ? { status: 200, body: detail }
-          : { status: 404, body: { code: 'NOT_FOUND', detail: `No existe reporte para ${period}` } }
+        const format = (body as { format?: string } | null)?.format
+        if (format !== 'XLSX' && format !== 'PDF') {
+          return { status: 400, body: { code: 'VALIDATION_FAILED', detail: 'Formato no válido.' } }
+        }
+        return { status: 204, body: undefined }
       },
     },
   ]
