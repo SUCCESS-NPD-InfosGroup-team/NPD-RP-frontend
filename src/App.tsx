@@ -18,6 +18,7 @@ import { ProjectsPage } from './pages/Proyectos/ProyectosPage'
 import { ProjectDetailPage } from './pages/Proyectos/ProjectDetailPage'
 import { UsuariosPage } from './pages/Usuarios/UsuariosPage'
 import { AuditoriaPage } from './pages/Auditoria/AuditoriaPage'
+import { AvisosPage } from './pages/Avisos/AvisosPage'
 import { CollaboratorTimelinePage } from './pages/Recursos/CollaboratorTimelinePage'
 import { ReporteMensualPage } from './pages/Tablero/ReporteMensualPage'
 import { TableroLayout } from './components/tablero/TableroLayout'
@@ -47,6 +48,8 @@ function Screen({ roles, item }: Readonly<ScreenProps>) {
     page = <UsuariosPage />
   } else if (item.id === 'audit') {
     page = <AuditoriaPage />
+  } else if (item.id === 'notifications') {
+    page = <AvisosPage />
   } else {
     page = (
       <section className="screen">
