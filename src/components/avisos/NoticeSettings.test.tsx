@@ -15,6 +15,7 @@ describe('NoticeSettings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(noticeSettingsApi.list).mockResolvedValue({ items: SUMMARIES })
+    vi.mocked(noticeSettingsApi.preview).mockResolvedValue({ available: false, subject: null, to: [], cc: [], html: null })
     vi.mocked(noticeSettingsApi.get).mockImplementation(async (type) =>
       type === 'probation-end' ? PROBATION : CONTRACT,
     )
