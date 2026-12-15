@@ -68,6 +68,17 @@ const TIMELINE_MIN_W = 700;
 
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const fmtDia = (d: string) => {const x = new Date(d); return `${x.getUTCDate()} ${MES[x.getUTCMonth()]}`; };
+
+/** Días de calendario desde hoy hasta una fecha `yyyy-MM-dd`; null si ya pasó o no es válida (SCRUM-310) */
+const daysUntil = (date: string): number | null => {
+  const [y, m, d] = date.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return null;
+  const today = new Date();
+  const days = Math.round((new Date(y, m - 1, d).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400000);
+  return days >= 0 ? days : null;
+};
+
+const remainingDaysText = (days: number) => (days === 0 ? 'Termina hoy' : `Quedan ${days} ${days === 1 ? 'día' : 'días'}`);
 const fmtDesde = (d: string) => {const x = new Date(d); return `desde ${MES[x.getUTCMonth()]} ${x.getUTCFullYear()}`; };
 const ENDING_SOON_DAYS = 30;
 
@@ -284,13 +295,13 @@ type RecursoExt = ReturnType<typeof toRecurso>;
 const TABLE_COLUMNS: Array<{ key: string; label: string; width: number; getValue: (r: RecursoExt) => string }> = [
   { key: 'nEmpleado', label: 'N° emp.', width: 85, getValue: r => r.nEmpleado },
   { key: 'nombre', label: 'Colaborador', width: 210, getValue: r => r.nombre },
-  { key: 'email', label: 'Correo', width: 200, getValue: r => (r.raw as { email?: string }).email ?? '—' },
+  { key: 'email', label: 'Correo', width: 200, getValue: r => r.raw?.email ?? '—' },
   { key: 'estado', label: 'Estado', width: 100, getValue: r => r.estado },
   { key: 'situacion', label: 'Situación', width: 165, getValue: r => (r.raw as { situation?: { name?: string; code?: string } }).situation?.name ?? (r.raw as { situation?: { code?: string } }).situation?.code ?? '—' },
   { key: 'cliente', label: 'Cliente', width: 160, getValue: r => r.cliente },
   { key: 'proyecto', label: 'Proyecto', width: 180, getValue: r => r.proyecto },
   { key: 'rol', label: 'Rol cliente', width: 165, getValue: r => r.rol },
-  { key: 'perfil', label: 'Perfil / Cargo', width: 150, getValue: r => (r.raw as { position?: string; internalRole?: string }).position ?? (r.raw as { internalRole?: string }).internalRole ?? '—' },
+  { key: 'perfil', label: 'Perfil / Cargo', width: 150, getValue: r => r.raw?.positionName ?? '—' },
   { key: 'nivel', label: 'Nivel', width: 75, getValue: r => r.nivel },
   { key: 'liderNPD', label: 'Líder NPD', width: 170, getValue: r => r.liderNPD },
   { key: 'liderCliente', label: 'Líder cliente', width: 160, getValue: r => (r.raw as { clientLeader?: string }).clientLeader ?? '—' },
@@ -299,8 +310,8 @@ const TABLE_COLUMNS: Array<{ key: string; label: string; width: number; getValue
   { key: 'fechaFin', label: 'Fin asig.', width: 115, getValue: r => r.indefinite ? 'Indefinido' : (r.fechaFin ? fmtDia(r.fechaFin) : '—') },
   { key: 'diasRestantes', label: 'Días rest.', width: 95, getValue: r => (r.raw as { daysToAssignmentEnd?: number | null }).daysToAssignmentEnd != null ? `${(r.raw as { daysToAssignmentEnd?: number }).daysToAssignmentEnd} d` : '—' },
   { key: 'probatoria', label: 'Fin probatoria', width: 120, getValue: r => r.probationEndDate ? fmtDia(r.probationEndDate) : '—' },
-  { key: 'asignacionPct', label: '% Asig.', width: 85, getValue: r => (r.raw as { allocationPercentage?: number }).allocationPercentage != null ? `${(r.raw as { allocationPercentage?: number }).allocationPercentage}%` : '100%' },
-  { key: 'modalidad', label: 'Modalidad', width: 120, getValue: r => (r.raw as { workMode?: string; modality?: string }).workMode ?? (r.raw as { modality?: string }).modality ?? '—' },
+  { key: 'asignacionPct', label: '% Asig.', width: 85, getValue: r => (r.raw as { allocationPercentage?: number }).allocationPercentage != null ? `${(r.raw as { allocationPercentage?: number }).allocationPercentage}%` : '—' },
+  { key: 'modalidad', label: 'Modalidad', width: 120, getValue: r => r.raw?.workModeName ?? '—' },
   { key: 'ubicacion', label: 'Ubicación', width: 130, getValue: r => (r.raw as { location?: string; country?: string }).location ?? (r.raw as { country?: string }).country ?? '—' },
   { key: 'tarifa', label: 'Tarifa / Costo', width: 115, getValue: r => (r.raw as { rate?: number | string }).rate != null ? String((r.raw as { rate?: number | string }).rate) : '—' },
   { key: 'notas', label: 'Observaciones', width: 220, getValue: r => (r.raw as { notes?: string; comments?: string }).notes ?? (r.raw as { comments?: string }).comments ?? '—' },
@@ -673,7 +684,9 @@ const getBar = (inicio: string, fin: string, indefinite?: boolean) => {
     if (!probationDate) return null;
     const ts = new Date(probationDate).getTime();
     if(Number.isNaN(ts) || ts <RANGE_START || ts > RANGE_END) return null;
-    return {pct: pctInRange(ts), label: `Fin del periodo de prueba (día 90): ${fmtDia(probationDate)}`};
+    const label = `Fin del periodo de prueba (día 90): ${fmtDia(probationDate)}`;
+    const daysLeft = daysUntil(probationDate);
+    return { pct: pctInRange(ts), label: daysLeft === null ? label : `${label} · ${remainingDaysText(daysLeft)}` };
   };
 
   const pagerProps = {

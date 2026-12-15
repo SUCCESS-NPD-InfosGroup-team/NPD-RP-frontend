@@ -139,7 +139,7 @@ export const PERMISSION_MATRIX = [
   {
     id: 'notifications',
     title: 'Avisos por correo',
-    subtitle: 'Umbrales, destinatarios y plantillas',
+    subtitle: 'Fechas de envío y lista de exclusión de cada aviso',
     access: operationsOnly,
   },
   {

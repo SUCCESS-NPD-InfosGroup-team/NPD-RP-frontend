@@ -2,7 +2,7 @@ import { test, expect } from './support/test'
 
 /**
  * SCRUM-272 · E2E del historial del colaborador (SCRUM-102, 60, 61, 62, 63): línea de tiempo con su entrada
- * automática de rol, «Registrar entrada» para evaluación, reconocimiento e incidente, filtros por tipo y
+ * automática de rol, el botón «Feedback» (panel «Registrar entrada») para evaluación, reconocimiento e incidente, filtros por tipo y
  * permisos (Sales / Customer Success solo lee; Guest no entra).
  */
 const ASSIGNED = 1001 // Ana Zúñiga
@@ -23,7 +23,7 @@ test.describe('Recursos · historial del colaborador', () => {
 
   test('E2E-HIS-02 registra un reconocimiento y aparece en la línea de tiempo', async ({ page, open, api }) => {
     await open(`/recursos/${ASSIGNED}/historial`)
-    await page.getByRole('button', { name: 'Registrar entrada' }).click()
+    await page.getByRole('button', { name: 'Feedback' }).click()
     const drawer = page.getByRole('dialog', { name: 'Registrar entrada' })
     await drawer.getByRole('group', { name: 'Tipo de registro' }).getByRole('button', { name: 'Reconocimiento' }).click()
 
@@ -43,7 +43,7 @@ test.describe('Recursos · historial del colaborador', () => {
   test('E2E-HIS-03 registra un incidente y una evaluación con sus campos', async ({ page, open, api }) => {
     await open(`/recursos/${ASSIGNED}/historial`)
 
-    await page.getByRole('button', { name: 'Registrar entrada' }).click()
+    await page.getByRole('button', { name: 'Feedback' }).click()
     let drawer = page.getByRole('dialog', { name: 'Registrar entrada' })
     await drawer.getByRole('group', { name: 'Tipo de registro' }).getByRole('button', { name: 'Incidente' }).click()
     await drawer.getByLabel('Título *').fill('Ausencia sin aviso')
@@ -54,7 +54,7 @@ test.describe('Recursos · historial del colaborador', () => {
     await expect(drawer).toHaveCount(0)
     expect(api.callsTo('POST', /\/incidents$/)[0].body).toMatchObject({ type: 'ATTENDANCE', severity: 'MEDIUM', title: 'Ausencia sin aviso' })
 
-    await page.getByRole('button', { name: 'Registrar entrada' }).click()
+    await page.getByRole('button', { name: 'Feedback' }).click()
     drawer = page.getByRole('dialog', { name: 'Registrar entrada' })
     await drawer.getByRole('group', { name: 'Tipo de registro' }).getByRole('button', { name: 'Evaluación' }).click()
     await drawer.getByLabel('Talent Review *').selectOption({ label: 'Alto desempeño' })
@@ -76,7 +76,7 @@ test.describe('Recursos · historial del colaborador', () => {
   test('E2E-HIS-05 customer-success lee el historial pero no registra entradas', async ({ page, open, api }) => {
     await open(`/recursos/${ASSIGNED}/historial`, 'customer-success')
     await expect(page.getByRole('region', { name: 'Historial del colaborador' })).toContainText('QA Funcional')
-    await expect(page.getByRole('button', { name: 'Registrar entrada' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Feedback' })).toHaveCount(0)
     expect(api.callsTo('POST', /^\/history\//)).toHaveLength(0)
   })
 

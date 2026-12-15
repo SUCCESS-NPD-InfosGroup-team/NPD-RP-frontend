@@ -79,6 +79,12 @@ export interface RecursoApi {
   projectActive: boolean | null;
   /** El listado no lo envía; solo llega en el detalle del recurso. */
   version?: number;
+  /** Correo corporativo; no llega si no tiene. */
+  email?: string | null;
+  /** Nombre del perfil (`position.name` del detalle). */
+  positionName?: string | null;
+  /** Nombre de la modalidad laboral (`workMode.name` del detalle); no llega si no tiene. */
+  workModeName?: string | null;
 }
 
 export interface ResourceSearchResponse {
@@ -171,24 +177,4 @@ export interface PermissionRow {
   npdLead: PermissionLevel;
   customerSuccess: PermissionLevel;
   guest: PermissionLevel;
-}
-
-export interface AvisoConfig {
-  id: string;
-  titulo: string;
-  descripcion: string;
-  activo: boolean;
-  umbral1: number;
-  umbral2: number;
-  horaEnvio: string;
-  destinatariosPara: string[];
-  destinatariosCC: string[];
-  asunto: string;
-  cuerpo: string;
-  previewData: {
-    cliente: string;
-    proyecto: string;
-    fechaFin: string;
-    diasRestantes: number;
-  };
 }

@@ -363,14 +363,40 @@ describe('ResourcesPage · BUG-01 real search API', () => {
   });
 
   it('explains the blue diamond of the roster on hover: the end of the probation period', async () => {
-    mockedSearch.mockResolvedValue(buildResourceSearchResponse([
-      buildResource({ id: 1, name: 'En prueba', hireDate: '2026-09-01', probationEndDate: '2026-11-30' }),
-    ]));
-    renderPage();
-    await screen.findByText('En prueba');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date('2026-12-14T12:00:00'));
+      mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+        buildResource({ id: 1, name: 'En prueba', hireDate: '2026-09-01', probationEndDate: '2026-11-30' }),
+      ]));
+      renderPage();
+      await screen.findByText('En prueba');
 
-    const diamond = screen.getByTitle('Fin del periodo de prueba (día 90): 30 nov');
-    expect(diamond).toHaveStyle({ pointerEvents: 'auto' });
+      const diamond = screen.getByTitle('Fin del periodo de prueba (día 90): 30 nov');
+      expect(diamond).toHaveStyle({ pointerEvents: 'auto' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows on the blue diamond how many days of probation are left while it has not ended (SCRUM-310)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date('2026-12-14T12:00:00'));
+      mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+        buildResource({ id: 1, name: 'Faltan veinte', hireDate: '2026-10-05', probationEndDate: '2027-01-03' }),
+        buildResource({ id: 2, name: 'Falta uno', hireDate: '2026-09-17', probationEndDate: '2026-12-15' }),
+        buildResource({ id: 3, name: 'Termina hoy', hireDate: '2026-09-16', probationEndDate: '2026-12-14' }),
+      ]));
+      renderPage();
+      await screen.findByText('Faltan veinte');
+
+      expect(screen.getByTitle('Fin del periodo de prueba (día 90): 3 ene · Quedan 20 días')).toBeInTheDocument();
+      expect(screen.getByTitle('Fin del periodo de prueba (día 90): 15 dic · Quedan 1 día')).toBeInTheDocument();
+      expect(screen.getByTitle('Fin del periodo de prueba (día 90): 14 dic · Termina hoy')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ignores a slow response of an older search that arrives after the current one', async () => {
@@ -544,6 +570,29 @@ describe('ResourcesPage · BUG-03 edit', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Roster' }));
     expect(screen.getByText('SEP 26')).toBeInTheDocument();
+  });
+
+  it('fills Correo, Perfil / Cargo and Modalidad from the roster and shows «—» in % Asig.', async () => {
+    mockedSearch.mockResolvedValue(buildResourceSearchResponse([
+      buildResource({ email: 'ana.torres@infosgroup.com', positionName: 'Analista QA', workModeName: 'Remoto' }),
+      buildResource({ id: 2, employeeNumber: '1052', name: 'Luis Barría', email: null, positionName: null, workModeName: null }),
+    ]));
+    renderPage();
+    await screen.findByText('#1045');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabla' }));
+
+    const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
+    const cellOf = (name: string, column: string) =>
+      within(screen.getByText(name).closest('tr') as HTMLElement).getAllByRole('cell')[headers.indexOf(column)];
+
+    expect(cellOf('Ana Torres', 'Correo')).toHaveTextContent('ana.torres@infosgroup.com');
+    expect(cellOf('Ana Torres', 'Perfil / Cargo')).toHaveTextContent('Analista QA');
+    expect(cellOf('Ana Torres', 'Modalidad')).toHaveTextContent('Remoto');
+    expect(cellOf('Ana Torres', '% Asig.')).toHaveTextContent('—');
+    expect(cellOf('Luis Barría', 'Correo')).toHaveTextContent('—');
+    expect(cellOf('Luis Barría', 'Perfil / Cargo')).toHaveTextContent('—');
+    expect(cellOf('Luis Barría', 'Modalidad')).toHaveTextContent('—');
   });
 
   describe('ResourcesPage · BUG-36 bulk selection bar & role visibility', () => {
