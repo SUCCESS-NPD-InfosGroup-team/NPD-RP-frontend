@@ -2,11 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { noticeSettingsApi } from '../../services/noticeSettings.api'
 import type { NoticeSetting, NoticeSettingSummary, NoticeType } from '../../services/noticeSettings.types'
 import { ApiRequestError } from '../../services/projects.types'
-import { ExclusionTable } from './ExclusionTable'
 import { NoticeList } from './NoticeList'
-import { NoticeRecipientsSection } from './NoticeRecipientsSection'
-import { NOTICE_TEXTS, daysText } from './noticeLabels'
-import { SendDaysTimeline } from './SendDaysTimeline'
+import { NoticeEditor } from './NoticeEditor'
 import './avisos.css'
 
 function loadError(error: unknown): string {
@@ -51,6 +48,11 @@ export function NoticeSettings() {
     return () => controller.abort()
   }, [selected])
 
+  const saved = (next: NoticeSetting) => {
+    setSetting(next)
+    refreshList()
+  }
+
   if (error) return <p className="avisos-error" role="alert">{error}</p>
   if (!items) return <p className="avisos-loading">Cargando avisos…</p>
 
@@ -58,28 +60,7 @@ export function NoticeSettings() {
     <div className="avisos-layout">
       <NoticeList items={items} selected={selected} onSelect={setSelected} />
       {setting ? (
-        <div className="avisos-panel">
-          <section className="avisos-section" aria-labelledby="avisos-title">
-            <h2 id="avisos-title" className="avisos-section__title">{NOTICE_TEXTS[setting.type].title}</h2>
-            <p className="avisos-section__hint">{NOTICE_TEXTS[setting.type].description}</p>
-            <h3 className="avisos-subtitle">Fechas de envío</h3>
-            <SendDaysTimeline days={setting.sendDays} endLabel={NOTICE_TEXTS[setting.type].endLabel} />
-            <p>{daysText(setting.sendDays)} antes</p>
-            {setting.resendEveryDays && (
-              <p className="avisos-section__hint">
-                Mientras no se registre la evaluación, se reenvía cada {setting.resendEveryDays} días.
-              </p>
-            )}
-          </section>
-          <NoticeRecipientsSection setting={setting} />
-          <section className="avisos-section" aria-labelledby="avisos-exclusions">
-            <h2 id="avisos-exclusions" className="avisos-section__title">Lista de exclusión</h2>
-            <p className="avisos-section__hint">
-              Estas personas no reciben este aviso aunque tengan el rol. No afecta a los otros avisos.
-            </p>
-            <ExclusionTable exclusions={setting.exclusions} />
-          </section>
-        </div>
+        <NoticeEditor key={setting.lastChange?.at ?? setting.type} setting={setting} onSaved={saved} />
       ) : (
         <p className="avisos-loading">Cargando aviso…</p>
       )}
