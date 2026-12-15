@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { useAuth } from '../../context/AuthContext'
 import { noticeSettingsApi } from '../../services/noticeSettings.api'
-import type { NoticeSetting } from '../../services/noticeSettings.types'
+import type { NoticeSetting, NoticeUser } from '../../services/noticeSettings.types'
+import { ExclusionPicker } from './ExclusionPicker'
 import { ExclusionTable } from './ExclusionTable'
 import { NoticeRecipientsSection } from './NoticeRecipientsSection'
 import { NOTICE_TEXTS } from './noticeLabels'
@@ -23,6 +25,7 @@ function changeText(at: string): string {
 
 /** Configuración de un aviso: días de envío y lista de exclusión, con Descartar y Guardar (CA-01 a CA-04, CA-07). */
 export function NoticeEditor({ setting, onSaved }: Readonly<NoticeEditorProps>) {
+  const { user } = useAuth()
   const [draft, setDraft] = useState(() => draftOf(setting))
   const [apiErrors, setApiErrors] = useState<FieldErrors>({})
   const [saving, setSaving] = useState(false)
@@ -31,9 +34,16 @@ export function NoticeEditor({ setting, onSaved }: Readonly<NoticeEditorProps>) 
   const errors = { ...apiErrors, ...dayErrors(draft) }
   const invalid = Object.keys(errors).length > 0
   const dirty = isDirty(draft, setting)
+  const excludedIds = new Set(draft.exclusions.map((exclusion) => exclusion.userId))
 
   const changeDay = (index: number, value: string) => {
     setDraft((current) => ({ ...current, days: current.days.map((day, i) => (i === index ? value : day)) }))
+    setApiErrors({})
+  }
+
+  const exclude = (person: NoticeUser) => {
+    const exclusion = { ...person, excludedBy: user.fullName, excludedAt: '' }
+    setDraft((current) => ({ ...current, exclusions: [...current.exclusions, exclusion] }))
     setApiErrors({})
   }
 
@@ -87,6 +97,10 @@ export function NoticeEditor({ setting, onSaved }: Readonly<NoticeEditorProps>) 
         <p className="avisos-section__hint">
           Estas personas no reciben este aviso aunque tengan el rol. No afecta a los otros avisos.
         </p>
+        <ExclusionPicker
+          candidates={setting.recipients.filter((recipient) => !excludedIds.has(recipient.userId))}
+          onExclude={exclude}
+        />
         {errors.excludedUserIds && <p className="avisos-field-error">{errors.excludedUserIds}</p>}
         <ExclusionTable exclusions={draft.exclusions} onRemove={remove} />
       </section>

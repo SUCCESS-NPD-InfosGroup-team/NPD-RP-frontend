@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { noticeSettingsApi } from '../../services/noticeSettings.api'
@@ -6,6 +6,7 @@ import { ApiRequestError } from '../../services/projects.types'
 import { CONTRACT, PROBATION } from './noticeSettings.fixtures'
 import { NoticeEditor } from './NoticeEditor'
 
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { fullName: 'Ana Ops' } }) }))
 vi.mock('../../services/noticeSettings.api', () => ({ noticeSettingsApi: { save: vi.fn() } }))
 
 const saveButton = () => screen.getByRole('button', { name: 'Guardar cambios' })
@@ -31,17 +32,31 @@ describe('NoticeEditor', () => {
     expect(saveButton()).toBeDisabled()
   })
 
-  it('removes an exclusion before saving (CA-04)', async () => {
+  it('excludes a recipient and removes an exclusion before saving (CA-03, CA-04)', async () => {
     const user = userEvent.setup()
     const onSaved = vi.fn()
     vi.mocked(noticeSettingsApi.save).mockResolvedValue(CONTRACT)
     render(<NoticeEditor setting={CONTRACT} onSaved={onSaved} />)
+    const search = screen.getByRole('combobox', { name: 'Buscar destinatario por nombre o correo' })
+
+    await user.type(search, 'nadie{Enter}')
+    expect(screen.getByText('Elige a una persona de la lista de destinatarios.')).toBeInTheDocument()
+
+    await user.clear(search)
+    await user.type(search, 'natalia@example.com')
+    await user.click(screen.getByRole('button', { name: 'Excluir' }))
+    const table = screen.getByRole('table')
+    expect(within(table).getByText('Natalia Rivera')).toBeInTheDocument()
+    expect(within(table).getByText('Ana Ops')).toBeInTheDocument()
+    expect(within(table).getByText('Sin guardar')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Quitar a Kathya Mora de la lista de exclusión' }))
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
     await user.click(saveButton())
 
-    expect(noticeSettingsApi.save).toHaveBeenCalledWith('client-contract-end', { sendDays: [30, 15], excludedUserIds: [] })
+    expect(noticeSettingsApi.save).toHaveBeenCalledWith('client-contract-end', {
+      sendDays: [30, 15],
+      excludedUserIds: [2],
+    })
     expect(onSaved).toHaveBeenCalledWith(CONTRACT)
   })
 

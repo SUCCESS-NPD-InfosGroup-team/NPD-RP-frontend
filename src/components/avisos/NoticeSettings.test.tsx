@@ -6,6 +6,7 @@ import { ApiRequestError } from '../../services/projects.types'
 import { CONTRACT, PROBATION, SUMMARIES } from './noticeSettings.fixtures'
 import { NoticeSettings } from './NoticeSettings'
 
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { fullName: 'Ana Ops' } }) }))
 vi.mock('../../services/noticeSettings.api', () => ({
   noticeSettingsApi: { list: vi.fn(), get: vi.fn(), save: vi.fn(), preview: vi.fn() },
 }))
