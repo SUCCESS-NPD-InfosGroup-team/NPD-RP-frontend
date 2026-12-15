@@ -178,23 +178,3 @@ export interface PermissionRow {
   customerSuccess: PermissionLevel;
   guest: PermissionLevel;
 }
-
-export interface AvisoConfig {
-  id: string;
-  titulo: string;
-  descripcion: string;
-  activo: boolean;
-  umbral1: number;
-  umbral2: number;
-  horaEnvio: string;
-  destinatariosPara: string[];
-  destinatariosCC: string[];
-  asunto: string;
-  cuerpo: string;
-  previewData: {
-    cliente: string;
-    proyecto: string;
-    fechaFin: string;
-    diasRestantes: number;
-  };
-}
