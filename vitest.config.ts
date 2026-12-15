@@ -36,7 +36,6 @@ export default defineConfig({
         'src/pages/Usuarios/**',
         'src/pages/Vacaciones/**',
         'src/components/vacaciones/**',
-        'src/components/avisos/**',
         'src/components/usuarios/**',
         'src/context/**',
       ],
