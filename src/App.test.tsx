@@ -20,6 +20,9 @@ vi.mock('./pages/Recursos/CollaboratorTimelinePage', () => ({
 vi.mock('./pages/Tablero/TableroPage', () => ({
   TableroPage: () => <h2>Resumen de recursos activos y su distribución por cliente</h2>,
 }))
+vi.mock('./pages/Avisos/AvisosPage', () => ({
+  AvisosPage: () => <h1>Avisos</h1>,
+}))
 vi.mock('./pages/Tablero/ReporteMensualPage', () => ({
   ReporteMensualPage: () => <h2>Reporte mensual de ingresos y salidas</h2>,
 }))
