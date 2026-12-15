@@ -4,6 +4,7 @@ import type { NoticeSetting, NoticeSettingSummary, NoticeType } from '../../serv
 import { ApiRequestError } from '../../services/projects.types'
 import { NoticeList } from './NoticeList'
 import { NoticeEditor } from './NoticeEditor'
+import { NoticePreviewPanel } from './NoticePreviewPanel'
 import './avisos.css'
 
 function loadError(error: unknown): string {
@@ -60,7 +61,10 @@ export function NoticeSettings() {
     <div className="avisos-layout">
       <NoticeList items={items} selected={selected} onSelect={setSelected} />
       {setting ? (
-        <NoticeEditor key={setting.lastChange?.at ?? setting.type} setting={setting} onSaved={saved} />
+        <>
+          <NoticeEditor key={setting.lastChange?.at ?? setting.type} setting={setting} onSaved={saved} />
+          <NoticePreviewPanel type={setting.type} version={setting.lastChange?.at ?? ''} />
+        </>
       ) : (
         <p className="avisos-loading">Cargando aviso…</p>
       )}
